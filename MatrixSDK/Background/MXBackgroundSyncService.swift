@@ -20,7 +20,6 @@ import Foundation
 public enum MXBackgroundSyncServiceError: Error {
     case unknown
     case unknownAlgorithm
-    case decryptionFailure
 }
 
 /// This class can be used to sync in background, keeping the user offline. It does not initiate MXSession or MXCrypto instances.
