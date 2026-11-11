@@ -19,8 +19,8 @@ import Realm
 
 /// Deletes the end-to-end encryption stores left on disk by previous app versions.
 ///
-/// Crypto is no longer initialised, so the Rust crypto store (`MXCryptoStore/<userId>`)
-/// and the legacy Realm crypto store (`MXRealmCryptoStore/<userId>.realm`) are dead data.
+/// Crypto is no longer initialised, so the Rust crypto stores (`MXCryptoStore/`) and the
+/// legacy Realm crypto stores (`MXRealmCryptoStore/`) of every user who ever logged in are dead data.
 @objcMembers
 public class MXLegacyCryptoCleanup: NSObject {
 
@@ -28,12 +28,14 @@ public class MXLegacyCryptoCleanup: NSObject {
 
     private static let cryptoMachineStoreFolder = "MXCryptoStore"
     private static let realmCryptoStoreFolder = "MXRealmCryptoStore"
-    private static let realmFileSuffixes = ["", ".lock", ".note", ".management"]
 
-    /// Delete the legacy crypto stores of the given user.
+    /// Delete the legacy crypto stores of all users.
     ///
-    /// - Parameter userId: the user whose crypto stores must be deleted.
-    /// - Returns: `true` if at least one store item existed and was deleted.
+    /// The whole `MXCryptoStore/` and `MXRealmCryptoStore/` folders are removed, not only those of `userId`,
+    /// so stores of accounts that logged out before the upgrade are wiped too.
+    ///
+    /// - Parameter userId: the user starting a session; the cleanup is skipped if it is empty.
+    /// - Returns: `true` if at least one store folder existed and was deleted.
     @objc(deleteStoreIfPresentForUserId:)
     @discardableResult
     public static func deleteStoreIfPresent(for userId: String) -> Bool {
@@ -42,12 +44,12 @@ public class MXLegacyCryptoCleanup: NSObject {
         }
 
         var deleted = false
-        for url in legacyStoreURLs(for: userId) where FileManager.default.fileExists(atPath: url.path) {
+        for url in legacyStoreFolderURLs() where FileManager.default.fileExists(atPath: url.path) {
             do {
                 try FileManager.default.removeItem(at: url)
                 deleted = true
             } catch {
-                log.error("Failed deleting legacy crypto store item", context: error)
+                log.error("Failed deleting legacy crypto store folder", context: error)
             }
         }
         if deleted {
@@ -56,23 +58,11 @@ public class MXLegacyCryptoCleanup: NSObject {
         return deleted
     }
 
-    private static func legacyStoreURLs(for userId: String) -> [URL] {
-        var urls = [URL]()
-        if let cryptoMachineFolder = cryptoMachineStoreFolderURL() {
-            urls.append(cryptoMachineFolder.appendingPathComponent(userId))
-        }
-
-        if let realmFolder = realmCryptoStoreFolderURL() {
-            for realmFileName in ["\(userId).realm", "\(userId).readonly.realm"] {
-                for suffix in realmFileSuffixes {
-                    urls.append(realmFolder.appendingPathComponent(realmFileName + suffix))
-                }
-            }
-        }
-        return urls
+    private static func legacyStoreFolderURLs() -> [URL] {
+        [cryptoMachineStoreFolderURL(), realmCryptoStoreFolderURL()].compactMap { $0 }
     }
 
-    /// Same location as the removed `MXCryptoMachineStore storeURL(for:)` parent folder.
+    /// Same location as the removed `MXCryptoMachineStore` root folder (parent of `storeURL(for:)`).
     private static func cryptoMachineStoreFolderURL() -> URL? {
         let container: URL
         if let sharedContainerURL = FileManager.default.applicationGroupContainerURL() {
