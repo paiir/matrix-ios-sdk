@@ -2609,7 +2609,7 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 
     [content addEntriesFromDictionary:locationContent.JSONDictionary];
     
-    NSString *fallbackText = [NSString stringWithFormat:@"Location was shared at %@ as of %@", locationContent.geoURI, NSDate.date];
+    NSString *fallbackText = [NSString stringWithFormat:@"Pasidalinta lokacija %@ nuo %@", locationContent.geoURI, NSDate.date];
     content[kMXMessageBodyKey] = fallbackText;
     content[kMXMessageContentKeyExtensibleTextMSC1767] = fallbackText;
     
