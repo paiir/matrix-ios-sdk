@@ -28,19 +28,18 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString *const MX3PidAddManagerErrorDomain;
 
 /**
- MXIdentityServerRestClient errors
+ MX3PidAddManager errors
  */
 NS_ERROR_ENUM(MX3PidAddManagerErrorDomain)
 {
-    MX3PidAddManagerErrorDomainErrorInvalidParameters,
-    MX3PidAddManagerErrorDomainIdentityServerRequired
+    MX3PidAddManagerErrorDomainErrorInvalidParameters
 };
 
 
 
 /**
   The `MX3PidAddManager` instance allows a user to add a third party identifier
-  to their homeserver and, optionally, the identity servers (bind).
+  to their homeserver.
 
   Diagrams of the intended API flows here are available at:
 
@@ -165,80 +164,6 @@ NS_ERROR_ENUM(MX3PidAddManagerErrorDomain)
                            authParams:(nullable NSDictionary*)authParams
                               success:(void (^)(void))success
                               failure:(void (^)(NSError * _Nonnull))failure NS_REFINED_FOR_SWIFT;
-
-
-#pragma mark - Bind Email
-
-/**
- Add (bind) or remove (unbind) an email to/from the user identity server.
-
- If a validation(needValidation) is required, the user will receive a validation email.
- Use then `tryFinaliseBindOrUnBindEmailSession` to complete the session.
- Else, no more action is required.
-
- @param email the email.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
-
- @return a 3pid add session.
- */
-- (MX3PidAddSession*)startIdentityServerEmailSessionWithEmail:(NSString*)email
-                                                         bind:(BOOL)bind
-                                                      success:(void (^)(BOOL needValidation))success
-                                                      failure:(void (^)(NSError * _Nonnull))failure NS_REFINED_FOR_SWIFT;
-
-/**
- Try to finalise the email addition or removal.
-
- This must be called after the user has clicked the validation link.
-
- @param threePidAddSession the session to finalise.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
- */
-- (void)tryFinaliseIdentityServerEmailSession:(MX3PidAddSession*)threePidAddSession
-                                      success:(void (^)(void))success
-                                      failure:(void (^)(NSError * _Nonnull))failure NS_REFINED_FOR_SWIFT;
-
-
-#pragma mark - Bind Phone Number
-
-/**
-  Add (bind) or remove (unbind) a phone number to/from the user identity server.
-
- If a validation(needValidation) is required, the user will receive a code by SMS.
- Use then `finaliseBindPhoneNumberSession` to complete the session.
- Else, no more action is required.
-
- @param phoneNumber the phone number.
- @param countryCode the country code. Can be nil if `phoneNumber` is internationalised.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
-
- @return a 3pid add session.
- */
-- (MX3PidAddSession*)startIdentityServerPhoneNumberSessionWithPhoneNumber:(NSString*)phoneNumber
-                                                              countryCode:(nullable NSString*)countryCode
-                                                                     bind:(BOOL)bind
-                                                                  success:(void (^)(BOOL needValidation))success
-                                                                  failure:(void (^)(NSError * _Nonnull))failure NS_REFINED_FOR_SWIFT;
-
-/**
- Finalise the phone number addition or removal.
-
- @param threePidAddSession the session to finalise.
- @param token the code received by SMS.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
- */
-- (void)finaliseIdentityServerPhoneNumberSession:(MX3PidAddSession*)threePidAddSession
-                                       withToken:(NSString*)token
-                                         success:(void (^)(void))success
-                                         failure:(void (^)(NSError * _Nonnull))failure NS_REFINED_FOR_SWIFT;
 
 @end
 

@@ -35,7 +35,6 @@
 #import "MXError.h"
 #import "MXScanManager.h"
 #import "MXAggregations.h"
-#import "MXIdentityService.h"
 #import "MX3PidAddManager.h"
 #import "MXMembershipTransitionState.h"
 #import "MXRoomAccountDataUpdating.h"
@@ -217,13 +216,6 @@ FOUNDATION_EXPORT NSString *const kMXSessionVirtualRoomsDidChangeNotification;
  */
 FOUNDATION_EXPORT NSString *const kMXSessionAccountDataDidChangeNotification;
 
-/**
- Posted when the identity server in the user account data has changed.
-
- The notification object is the concerned session (MXSession instance).
- */
-FOUNDATION_EXPORT NSString *const kMXSessionAccountDataDidChangeIdentityServerNotification;
-
 FOUNDATION_EXPORT NSString *const kMXSessionAccountDataDidChangeBreadcrumbsNotification;
 
 /**
@@ -377,11 +369,6 @@ FOUNDATION_EXPORT NSString *const kMXSessionNoRoomTag;
  The matrix REST Client used to make Matrix API requests.
  */
 @property (nonatomic, readonly) MXRestClient *matrixRestClient;
-
-/**
- The identity service used to handle Matrix identity server requests. Can be nil.
- */
-@property (nonatomic, readonly) MXIdentityService *identityService;
 
 /**
  The module that manages add of third party identifiers.
@@ -747,16 +734,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
 - (void)setRoomListDataManager:(id<MXRoomListDataManager>)roomListDataManager;
 
 /**
- Set a new identity server.
-
- The method updates underlaying services.
-
- @param identityServer the new identityServer. Nil for no IS
- @param accessToken the access token of the IS. Can be nil.
- */
-- (void)setIdentityServer:(NSString*)identityServer andAccessToken:(NSString*)accessToken;
-
-/**
  An array of event types for which read receipts are sent.
  By default any event type except the typing, the read receipt and the presence ones.
  */
@@ -858,25 +835,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
  */
 - (MXHTTPOperation*)joinRoom:(NSString*)roomIdOrAlias
                   viaServers:(NSArray<NSString*>*)viaServers
-                     success:(void (^)(MXRoom *room))success
-                     failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
-
-/**
- Join a room where the user has been invited by a 3PID invitation.
-
- @param roomIdOrAlias the id or an alias of the room to join.
- @param viaServers The server names to try and join through in addition to those
-        that are automatically chosen. Can be nil.
- @param signUrl the url provided in the invitation.
- @param success A block object called when the operation succeeds. It provides the MXRoom
-        instance of the joined room.
- @param failure A block object called when the operation fails.
-
- @return a MXHTTPOperation instance.
- */
-- (MXHTTPOperation*)joinRoom:(NSString*)roomIdOrAlias
-                  viaServers:(NSArray<NSString*>*)viaServers
-                 withSignUrl:(NSString*)signUrl
                      success:(void (^)(MXRoom *room))success
                      failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
 
@@ -1461,52 +1419,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
 - (MXHTTPOperation*)deleteAccountDataWithType:(NSString*)type
                                       success:(void (^)(void))success
                                       failure:(void (^)(NSError *error))failure;
-
-/**
- Set the identity server in the user's account data.
-
- `kMXSessionAccountDataDidChangeIdentityServerNotification` will be sent once the
- user's account data is updated with the new value.
-
- @param identityServer the base url of the identity server (ex: "https://vector.im"). Nil to indicate no IS.
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
-
- @return a MXHTTPOperation instance.
- */
-- (MXHTTPOperation*)setAccountDataIdentityServer:(NSString*)identityServer
-                                         success:(void (^)(void))success
-                                         failure:(void (^)(NSError *error))failure;
-/**
- Indicate if user has set an identity server value in their account data.
- This value (returned by accountDataIdentityServer) can be nil if the user does
- not want to use an identity server.
-
- @return YES if YES.
- */
-- (BOOL)hasAccountDataIdentityServerValue;
-
-/**
- The IS set in the user's account data.
-
- @return the identity server. Nil means either the user have not set yet a IS
-         or they do not want to use an IS. Use [self hasAccountDataIdentityServer]
-         to differentiate the 2 options.
- */
-- (NSString*)accountDataIdentityServer;
-
-/**
- Prepares `identityService` ready to accept its service terms:
- - If it is missing, a new one will be created, first checking the user's account data, falling back on the supplied default.
- - Registers a new accessToken if necessary so the server is ready to use.
- 
- @param defaultIdentityServerUrlString The identity server URL to fallback to when the user's account data has no value
- @param success The block called when the operation completes. The provides the `MXSession`, identity server's URL and it's access token.
- @param failure The block called the the operation fails. This provides the error that occurred.
- */
-- (void)prepareIdentityServiceForTermsWithDefault:(NSString *)defaultIdentityServerUrlString
-                                          success:(void (^)(MXSession *session, NSString *baseURL, NSString *accessToken))success
-                                          failure:(void (^)(NSError *error))failure;
 
 - (void)updateBreadcrumbsWithRoomWithId:(NSString *)roomId
                                 success:(void (^)(void))success

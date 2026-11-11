@@ -54,7 +54,6 @@
 
         // Use wellknown data first
         _homeServer = loginResponse.wellknown.homeServer.baseUrl;
-        _identityServer = loginResponse.wellknown.identityServer.baseUrl;
 
         if (!_homeServer)
         {
@@ -91,11 +90,6 @@
                     _homeServer = [NSString stringWithFormat:@"https://%@", serverName];
                 }
             }
-        }
-
-        if (!_identityServer)
-        {
-            _identityServer = [defaultCredentials.identityServer copy];
         }
         [self registerRestClientWillRefreshTokensNotification];
     }
@@ -162,8 +156,6 @@
     credentials.accessTokenExpiresAt = _accessTokenExpiresAt;
     credentials.refreshToken = [_refreshToken copyWithZone:zone];
     credentials.accessToken = [_accessToken copyWithZone:zone];
-    credentials.identityServer = [_identityServer copyWithZone:zone];
-    credentials.identityServerAccessToken = [_identityServerAccessToken copyWithZone:zone];
     credentials.deviceId = [_deviceId copyWithZone:zone];
     credentials.allowedCertificate = [_allowedCertificate copyWithZone:zone];
     credentials.ignoredCertificate = [_ignoredCertificate copyWithZone:zone];

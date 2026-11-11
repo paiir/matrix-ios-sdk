@@ -378,10 +378,6 @@
 		3291DC8623DF52E20009732F /* MXRoomCreationParameters.m in Sources */ = {isa = PBXBuildFile; fileRef = 3291DC8223DF52E10009732F /* MXRoomCreationParameters.m */; };
 		3293C700214BBA4F009B3DDB /* MXPeekingRoomSummary.h in Headers */ = {isa = PBXBuildFile; fileRef = 3293C6FE214BBA4F009B3DDB /* MXPeekingRoomSummary.h */; };
 		3293C701214BBA4F009B3DDB /* MXPeekingRoomSummary.m in Sources */ = {isa = PBXBuildFile; fileRef = 3293C6FF214BBA4F009B3DDB /* MXPeekingRoomSummary.m */; };
-		3294FD9D22F321B0007F1E60 /* MXServiceTermsRestClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 3294FD9922F321B0007F1E60 /* MXServiceTermsRestClient.m */; };
-		3294FD9E22F321B0007F1E60 /* MXServiceTerms.m in Sources */ = {isa = PBXBuildFile; fileRef = 3294FD9A22F321B0007F1E60 /* MXServiceTerms.m */; };
-		3294FD9F22F321B0007F1E60 /* MXServiceTermsRestClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 3294FD9B22F321B0007F1E60 /* MXServiceTermsRestClient.h */; };
-		3294FDA022F321B0007F1E60 /* MXServiceTerms.h in Headers */ = {isa = PBXBuildFile; fileRef = 3294FD9C22F321B0007F1E60 /* MXServiceTerms.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		32954019216385F100E300FC /* MXServerNoticeContent.h in Headers */ = {isa = PBXBuildFile; fileRef = 32954017216385F100E300FC /* MXServerNoticeContent.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		3295401A216385F100E300FC /* MXServerNoticeContent.m in Sources */ = {isa = PBXBuildFile; fileRef = 32954018216385F100E300FC /* MXServerNoticeContent.m */; };
 		329571931B0240CE00ABB3BA /* MXVoIPTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 329571921B0240CE00ABB3BA /* MXVoIPTests.m */; };
@@ -713,12 +709,6 @@
 		B10AFB4422A970060092E6AF /* MXEventReplace.m in Sources */ = {isa = PBXBuildFile; fileRef = B10AFB4222A970060092E6AF /* MXEventReplace.m */; };
 		B10AFB4722AA8A8E0092E6AF /* MXEventEditsListener.h in Headers */ = {isa = PBXBuildFile; fileRef = B10AFB4522AA8A8D0092E6AF /* MXEventEditsListener.h */; };
 		B10AFB4822AA8A8E0092E6AF /* MXEventEditsListener.m in Sources */ = {isa = PBXBuildFile; fileRef = B10AFB4622AA8A8D0092E6AF /* MXEventEditsListener.m */; };
-		B1136962230AC9D900E2B2FA /* MXIdentityService.h in Headers */ = {isa = PBXBuildFile; fileRef = B113695E230AC9D900E2B2FA /* MXIdentityService.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B1136963230AC9D900E2B2FA /* MXIdentityServerRestClient.h in Headers */ = {isa = PBXBuildFile; fileRef = B113695F230AC9D900E2B2FA /* MXIdentityServerRestClient.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B1136964230AC9D900E2B2FA /* MXIdentityServerRestClient.m in Sources */ = {isa = PBXBuildFile; fileRef = B1136960230AC9D900E2B2FA /* MXIdentityServerRestClient.m */; };
-		B1136965230AC9D900E2B2FA /* MXIdentityService.m in Sources */ = {isa = PBXBuildFile; fileRef = B1136961230AC9D900E2B2FA /* MXIdentityService.m */; };
-		B1136967230C1E8600E2B2FA /* MXIdentityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1136966230C1E8600E2B2FA /* MXIdentityService.swift */; };
-		B11556EE230C45C600B2A2CF /* MXIdentityServerRestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11556ED230C45C600B2A2CF /* MXIdentityServerRestClient.swift */; };
 		B11BD44822CB56790064D8B0 /* MXReplyEventParser.h in Headers */ = {isa = PBXBuildFile; fileRef = B11BD44622CB56790064D8B0 /* MXReplyEventParser.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B11BD44922CB56790064D8B0 /* MXReplyEventParser.m in Sources */ = {isa = PBXBuildFile; fileRef = B11BD44722CB56790064D8B0 /* MXReplyEventParser.m */; };
 		B11BD44C22CB56E80064D8B0 /* MXReplyEventParts.h in Headers */ = {isa = PBXBuildFile; fileRef = B11BD44A22CB56E80064D8B0 /* MXReplyEventParts.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -828,12 +818,9 @@
 		B14EF1E92397E90400758AF0 /* MXRealmMediaScanMapper.m in Sources */ = {isa = PBXBuildFile; fileRef = B146D4DE21A5AEF100D8C2C6 /* MXRealmMediaScanMapper.m */; };
 		B14EF1EA2397E90400758AF0 /* MXRealmMediaScan.m in Sources */ = {isa = PBXBuildFile; fileRef = B146D4DD21A5AEF100D8C2C6 /* MXRealmMediaScan.m */; };
 		B14EF1EB2397E90400758AF0 /* MXRoomOperation.m in Sources */ = {isa = PBXBuildFile; fileRef = 32C235711F827F3800E38FC5 /* MXRoomOperation.m */; };
-		B14EF1ED2397E90400758AF0 /* MXIdentityServerHashDetails.m in Sources */ = {isa = PBXBuildFile; fileRef = B182B08623167A640057972E /* MXIdentityServerHashDetails.m */; };
 		B14EF1EE2397E90400758AF0 /* MXRoomMember.m in Sources */ = {isa = PBXBuildFile; fileRef = 329FB1741A0A3A1600A5E88E /* MXRoomMember.m */; };
-		B14EF1EF2397E90400758AF0 /* MXIdentityService.m in Sources */ = {isa = PBXBuildFile; fileRef = B1136961230AC9D900E2B2FA /* MXIdentityService.m */; };
 		B14EF1F02397E90400758AF0 /* MXReplyEventParser.m in Sources */ = {isa = PBXBuildFile; fileRef = B11BD44722CB56790064D8B0 /* MXReplyEventParser.m */; };
 		B14EF1F12397E90400758AF0 /* MXFileStore.m in Sources */ = {isa = PBXBuildFile; fileRef = 3233606E1A403A0D0071A488 /* MXFileStore.m */; };
-		B14EF1F22397E90400758AF0 /* MXIdentityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1136966230C1E8600E2B2FA /* MXIdentityService.swift */; };
 		B14EF1F32397E90400758AF0 /* MXServerNotices.m in Sources */ = {isa = PBXBuildFile; fileRef = 32A9770321626E5C00919CC0 /* MXServerNotices.m */; };
 		B14EF1F42397E90400758AF0 /* MXMemoryStore.m in Sources */ = {isa = PBXBuildFile; fileRef = 32D7767C1A27860600FC4AA2 /* MXMemoryStore.m */; };
 		B14EF1F52397E90400758AF0 /* MXAggregationPaginatedResponse.m in Sources */ = {isa = PBXBuildFile; fileRef = 327E9AE62285A8C400A98BC1 /* MXAggregationPaginatedResponse.m */; };
@@ -911,7 +898,6 @@
 		B14EF2472397E90400758AF0 /* MXContentScanEncryptedBody.m in Sources */ = {isa = PBXBuildFile; fileRef = 02CAD436217DD12F0074700B /* MXContentScanEncryptedBody.m */; };
 		B14EF2482397E90400758AF0 /* MXEncryptedAttachments.m in Sources */ = {isa = PBXBuildFile; fileRef = F03EF5071DF071D5009DF592 /* MXEncryptedAttachments.m */; };
 		B14EF24A2397E90400758AF0 /* NSArray+MatrixSDK.m in Sources */ = {isa = PBXBuildFile; fileRef = 321CFDED225264C4004D31DF /* NSArray+MatrixSDK.m */; };
-		B14EF24B2397E90400758AF0 /* MXServiceTermsRestClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 3294FD9922F321B0007F1E60 /* MXServiceTermsRestClient.m */; };
 		B14EF24C2397E90400758AF0 /* MXCredentials.m in Sources */ = {isa = PBXBuildFile; fileRef = 323547DB2226FC5700F15F94 /* MXCredentials.m */; };
 		B14EF24D2397E90400758AF0 /* MXOutgoingRoomKeyRequest.m in Sources */ = {isa = PBXBuildFile; fileRef = 32FA10C91FA1C9F700E54233 /* MXOutgoingRoomKeyRequest.m */; };
 		B14EF24E2397E90400758AF0 /* MXAllowedCertificates.m in Sources */ = {isa = PBXBuildFile; fileRef = 32322A4A1E575F65005DD155 /* MXAllowedCertificates.m */; };
@@ -935,7 +921,6 @@
 		B14EF2622397E90400758AF0 /* MXAntivirusScanStatusFormatter.m in Sources */ = {isa = PBXBuildFile; fileRef = B146D47921A5958400D8C2C6 /* MXAntivirusScanStatusFormatter.m */; };
 		B14EF2632397E90400758AF0 /* MXReactionCountChange.m in Sources */ = {isa = PBXBuildFile; fileRef = 32133020228BF7BC0070BA9B /* MXReactionCountChange.m */; };
 		B14EF2642397E90400758AF0 /* MXKey.m in Sources */ = {isa = PBXBuildFile; fileRef = 32A151431DAF7C0C00400192 /* MXKey.m */; };
-		B14EF2652397E90400758AF0 /* MXIdentityServerRestClient.m in Sources */ = {isa = PBXBuildFile; fileRef = B1136960230AC9D900E2B2FA /* MXIdentityServerRestClient.m */; };
 		B14EF2662397E90400758AF0 /* MXSDKOptions.m in Sources */ = {isa = PBXBuildFile; fileRef = F0C34CBA1C18C93700C36F09 /* MXSDKOptions.m */; };
 		B14EF2672397E90400758AF0 /* MXEventsEnumeratorOnArray.m in Sources */ = {isa = PBXBuildFile; fileRef = 320BBF401D6C81550079890E /* MXEventsEnumeratorOnArray.m */; };
 		B14EF2682397E90400758AF0 /* MXFilterJSONModel.m in Sources */ = {isa = PBXBuildFile; fileRef = 32618E7020ED2DF500E1D2EA /* MXFilterJSONModel.m */; };
@@ -946,7 +931,6 @@
 		B14EF26D2397E90400758AF0 /* NSData+MatrixSDK.m in Sources */ = {isa = PBXBuildFile; fileRef = F08B8D5B1E014711006171A8 /* NSData+MatrixSDK.m */; };
 		B14EF26E2397E90400758AF0 /* MXFileRoomStore.m in Sources */ = {isa = PBXBuildFile; fileRef = 3291D4D31A68FFEB00C3BA41 /* MXFileRoomStore.m */; };
 		B14EF26F2397E90400758AF0 /* MXUser.m in Sources */ = {isa = PBXBuildFile; fileRef = 329FB17E1A0B665800A5E88E /* MXUser.m */; };
-		B14EF2702397E90400758AF0 /* MXIdentityServerRestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11556ED230C45C600B2A2CF /* MXIdentityServerRestClient.swift */; };
 		B14EF2712397E90400758AF0 /* MXSASTransaction.m in Sources */ = {isa = PBXBuildFile; fileRef = 321CFDE522525A49004D31DF /* MXSASTransaction.m */; };
 		B14EF2722397E90400758AF0 /* MXDiscoveredClientConfig.m in Sources */ = {isa = PBXBuildFile; fileRef = 32720D99222EAA6F0086FFF5 /* MXDiscoveredClientConfig.m */; };
 		B14EF2732397E90400758AF0 /* MXRealmEventScan.m in Sources */ = {isa = PBXBuildFile; fileRef = B146D4ED21A5AF7F00D8C2C6 /* MXRealmEventScan.m */; };
@@ -959,7 +943,6 @@
 		B14EF27C2397E90400758AF0 /* MXRestClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6F9357B1E5B39CA00FC34BF /* MXRestClient.swift */; };
 		B14EF27D2397E90400758AF0 /* MXKeyBackup.m in Sources */ = {isa = PBXBuildFile; fileRef = 32BBAE732179CF4000D85F46 /* MXKeyBackup.m */; };
 		B14EF27F2397E90400758AF0 /* MXRoomPredecessorInfo.m in Sources */ = {isa = PBXBuildFile; fileRef = B17982F32119E4A1001FD722 /* MXRoomPredecessorInfo.m */; };
-		B14EF2802397E90400758AF0 /* MXServiceTerms.m in Sources */ = {isa = PBXBuildFile; fileRef = 3294FD9A22F321B0007F1E60 /* MXServiceTerms.m */; };
 		B14EF2812397E90400758AF0 /* MXNotificationCenter.m in Sources */ = {isa = PBXBuildFile; fileRef = 32DC15CE1A8CF7AE006F9AD3 /* MXNotificationCenter.m */; };
 		B14EF2832397E90400758AF0 /* MXRoomCreateContent.m in Sources */ = {isa = PBXBuildFile; fileRef = B17982F22119E4A1001FD722 /* MXRoomCreateContent.m */; };
 		B14EF2842397E90400758AF0 /* MXUIKitBackgroundModeHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = 32A9E8231EF4026E0081358A /* MXUIKitBackgroundModeHandler.m */; };
@@ -989,7 +972,6 @@
 		B14EF2A52397E90400758AF0 /* MXAggregatedEditsUpdater.h in Headers */ = {isa = PBXBuildFile; fileRef = 32792BDA2296B90A00F4FC9D /* MXAggregatedEditsUpdater.h */; };
 		B14EF2A62397E90400758AF0 /* MXAggregations.h in Headers */ = {isa = PBXBuildFile; fileRef = 327E9AED2289C61000A98BC1 /* MXAggregations.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF2A72397E90400758AF0 /* MXPushRuleConditionChecker.h in Headers */ = {isa = PBXBuildFile; fileRef = 32DC15CC1A8CF7AE006F9AD3 /* MXPushRuleConditionChecker.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B14EF2A82397E90400758AF0 /* MXServiceTermsRestClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 3294FD9B22F321B0007F1E60 /* MXServiceTermsRestClient.h */; };
 		B14EF2A92397E90400758AF0 /* MXServerNoticeContent.h in Headers */ = {isa = PBXBuildFile; fileRef = 32954017216385F100E300FC /* MXServerNoticeContent.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF2AB2397E90400758AF0 /* MXUIKitBackgroundTask.h in Headers */ = {isa = PBXBuildFile; fileRef = B17B2BDA2369FC81009D6650 /* MXUIKitBackgroundTask.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF2AC2397E90400758AF0 /* MXMemoryStore.h in Headers */ = {isa = PBXBuildFile; fileRef = 32D7767B1A27860600FC4AA2 /* MXMemoryStore.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -1065,7 +1047,6 @@
 		B14EF3022397E90400758AF0 /* MXEncryptedAttachments.h in Headers */ = {isa = PBXBuildFile; fileRef = F03EF5061DF071D5009DF592 /* MXEncryptedAttachments.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3032397E90400758AF0 /* MXEventsByTypesEnumeratorOnArray.h in Headers */ = {isa = PBXBuildFile; fileRef = 320BBF3E1D6C81550079890E /* MXEventsByTypesEnumeratorOnArray.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3042397E90400758AF0 /* MXKeyVerificationTransaction.h in Headers */ = {isa = PBXBuildFile; fileRef = 3252DCB5224BEA610032264F /* MXKeyVerificationTransaction.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B14EF3052397E90400758AF0 /* MXIdentityServerHashDetails.h in Headers */ = {isa = PBXBuildFile; fileRef = B182B08523167A640057972E /* MXIdentityServerHashDetails.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3062397E90400758AF0 /* MXEncrypting.h in Headers */ = {isa = PBXBuildFile; fileRef = 3271877A1DA7CAA60071C818 /* MXEncrypting.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3072397E90400758AF0 /* MXScanManager.h in Headers */ = {isa = PBXBuildFile; fileRef = B146D50021A5C6D600D8C2C6 /* MXScanManager.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3082397E90400758AF0 /* MXFilter.h in Headers */ = {isa = PBXBuildFile; fileRef = 32A31BC220D3FFB0005916C7 /* MXFilter.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -1077,7 +1058,6 @@
 		B14EF30E2397E90400758AF0 /* MXPushRuleRoomMemberCountConditionChecker.h in Headers */ = {isa = PBXBuildFile; fileRef = 32CAB1051A91EA34008C5BB9 /* MXPushRuleRoomMemberCountConditionChecker.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3102397E90400758AF0 /* MXEmojiRepresentation.h in Headers */ = {isa = PBXBuildFile; fileRef = 321CFDFD2254E8C4004D31DF /* MXEmojiRepresentation.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3112397E90400758AF0 /* MXMegolmExportEncryption.h in Headers */ = {isa = PBXBuildFile; fileRef = 324BE4661E3FADB1008D99D4 /* MXMegolmExportEncryption.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B14EF3122397E90400758AF0 /* MXIdentityServerRestClient.h in Headers */ = {isa = PBXBuildFile; fileRef = B113695F230AC9D900E2B2FA /* MXIdentityServerRestClient.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3132397E90400758AF0 /* MXHTTPOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 32CAB1091A925B41008C5BB9 /* MXHTTPOperation.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3142397E90400758AF0 /* MXLoginTerms.h in Headers */ = {isa = PBXBuildFile; fileRef = 3275FD9321A6B46600B9C13D /* MXLoginTerms.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3152397E90400758AF0 /* MXIncomingRoomKeyRequestCancellation.h in Headers */ = {isa = PBXBuildFile; fileRef = 32F945F41FAB83D900622468 /* MXIncomingRoomKeyRequestCancellation.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -1130,7 +1110,6 @@
 		B14EF34D2397E90400758AF0 /* MXRoomOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 32C235701F827F3800E38FC5 /* MXRoomOperation.h */; };
 		B14EF34E2397E90400758AF0 /* MXReceiptData.h in Headers */ = {isa = PBXBuildFile; fileRef = 71DE22DD1BC7C51200284153 /* MXReceiptData.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF34F2397E90400758AF0 /* MXEventAnnotation.h in Headers */ = {isa = PBXBuildFile; fileRef = 327E9AD22284803000A98BC1 /* MXEventAnnotation.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B14EF3502397E90400758AF0 /* MXIdentityService.h in Headers */ = {isa = PBXBuildFile; fileRef = B113695E230AC9D900E2B2FA /* MXIdentityService.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3512397E90400758AF0 /* MXCallKitAdapter.h in Headers */ = {isa = PBXBuildFile; fileRef = 9274AFE61EE580240009BEB6 /* MXCallKitAdapter.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3522397E90400758AF0 /* MXSASTransaction.h in Headers */ = {isa = PBXBuildFile; fileRef = 321CFDE422525A49004D31DF /* MXSASTransaction.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3532397E90400758AF0 /* MXNotificationCenter.h in Headers */ = {isa = PBXBuildFile; fileRef = 32DC15CD1A8CF7AE006F9AD3 /* MXNotificationCenter.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -1150,7 +1129,6 @@
 		B14EF3622397E90400758AF0 /* MXReactionCountChange.h in Headers */ = {isa = PBXBuildFile; fileRef = 3213301F228BF7BC0070BA9B /* MXReactionCountChange.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B14EF3632397E90400758AF0 /* MXScanRealmFileProvider.h in Headers */ = {isa = PBXBuildFile; fileRef = B146D4C621A5A44E00D8C2C6 /* MXScanRealmFileProvider.h */; };
 		B14EF3642397E90400758AF0 /* MXRoom.h in Headers */ = {isa = PBXBuildFile; fileRef = 320DFDCA19DD99B60068622A /* MXRoom.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B14EF3652397E90400758AF0 /* MXServiceTerms.h in Headers */ = {isa = PBXBuildFile; fileRef = 3294FD9C22F321B0007F1E60 /* MXServiceTerms.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B165B81125C3307E003CF7F7 /* MXLoginSSOIdentityProviderBrand.h in Headers */ = {isa = PBXBuildFile; fileRef = B165B81025C3307E003CF7F7 /* MXLoginSSOIdentityProviderBrand.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B165B81225C3307E003CF7F7 /* MXLoginSSOIdentityProviderBrand.h in Headers */ = {isa = PBXBuildFile; fileRef = B165B81025C3307E003CF7F7 /* MXLoginSSOIdentityProviderBrand.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B1660F1C260A20B900C3AA12 /* MXSpaceServiceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1660F1B260A20B900C3AA12 /* MXSpaceServiceTest.swift */; };
@@ -1185,8 +1163,6 @@
 		B1798D0924091A0100308A8F /* MXBase64Tools.m in Sources */ = {isa = PBXBuildFile; fileRef = B1798D0524091A0100308A8F /* MXBase64Tools.m */; };
 		B17B2BDC2369FC81009D6650 /* MXUIKitBackgroundTask.h in Headers */ = {isa = PBXBuildFile; fileRef = B17B2BDA2369FC81009D6650 /* MXUIKitBackgroundTask.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		B17B2BDD2369FC81009D6650 /* MXUIKitBackgroundTask.m in Sources */ = {isa = PBXBuildFile; fileRef = B17B2BDB2369FC81009D6650 /* MXUIKitBackgroundTask.m */; };
-		B182B08723167A640057972E /* MXIdentityServerHashDetails.h in Headers */ = {isa = PBXBuildFile; fileRef = B182B08523167A640057972E /* MXIdentityServerHashDetails.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		B182B08823167A640057972E /* MXIdentityServerHashDetails.m in Sources */ = {isa = PBXBuildFile; fileRef = B182B08623167A640057972E /* MXIdentityServerHashDetails.m */; };
 		B18B0E4425FB73C300E32151 /* MXSpaceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18B0E4325FB73C300E32151 /* MXSpaceService.swift */; };
 		B18B0E4A25FB783B00E32151 /* MXSpaceCreationParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18B0E4925FB783B00E32151 /* MXSpaceCreationParameters.swift */; };
 		B18B0E4B25FB783B00E32151 /* MXSpaceCreationParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18B0E4925FB783B00E32151 /* MXSpaceCreationParameters.swift */; };
@@ -2284,10 +2260,6 @@
 		3291DC8223DF52E10009732F /* MXRoomCreationParameters.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXRoomCreationParameters.m; sourceTree = "<group>"; };
 		3293C6FE214BBA4F009B3DDB /* MXPeekingRoomSummary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MXPeekingRoomSummary.h; sourceTree = "<group>"; };
 		3293C6FF214BBA4F009B3DDB /* MXPeekingRoomSummary.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXPeekingRoomSummary.m; sourceTree = "<group>"; };
-		3294FD9922F321B0007F1E60 /* MXServiceTermsRestClient.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXServiceTermsRestClient.m; sourceTree = "<group>"; };
-		3294FD9A22F321B0007F1E60 /* MXServiceTerms.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXServiceTerms.m; sourceTree = "<group>"; };
-		3294FD9B22F321B0007F1E60 /* MXServiceTermsRestClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXServiceTermsRestClient.h; sourceTree = "<group>"; };
-		3294FD9C22F321B0007F1E60 /* MXServiceTerms.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXServiceTerms.h; sourceTree = "<group>"; };
 		32954017216385F100E300FC /* MXServerNoticeContent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXServerNoticeContent.h; sourceTree = "<group>"; };
 		32954018216385F100E300FC /* MXServerNoticeContent.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXServerNoticeContent.m; sourceTree = "<group>"; };
 		329571921B0240CE00ABB3BA /* MXVoIPTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXVoIPTests.m; sourceTree = "<group>"; };
@@ -2527,12 +2499,6 @@
 		B10AFB4222A970060092E6AF /* MXEventReplace.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXEventReplace.m; sourceTree = "<group>"; };
 		B10AFB4522AA8A8D0092E6AF /* MXEventEditsListener.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MXEventEditsListener.h; sourceTree = "<group>"; };
 		B10AFB4622AA8A8D0092E6AF /* MXEventEditsListener.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXEventEditsListener.m; sourceTree = "<group>"; };
-		B113695E230AC9D900E2B2FA /* MXIdentityService.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXIdentityService.h; sourceTree = "<group>"; };
-		B113695F230AC9D900E2B2FA /* MXIdentityServerRestClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXIdentityServerRestClient.h; sourceTree = "<group>"; };
-		B1136960230AC9D900E2B2FA /* MXIdentityServerRestClient.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXIdentityServerRestClient.m; sourceTree = "<group>"; };
-		B1136961230AC9D900E2B2FA /* MXIdentityService.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXIdentityService.m; sourceTree = "<group>"; };
-		B1136966230C1E8600E2B2FA /* MXIdentityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MXIdentityService.swift; sourceTree = "<group>"; };
-		B11556ED230C45C600B2A2CF /* MXIdentityServerRestClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MXIdentityServerRestClient.swift; sourceTree = "<group>"; };
 		B11976FD236B27220001EC86 /* MXBackgroundTask.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MXBackgroundTask.h; sourceTree = "<group>"; };
 		B11BD44622CB56790064D8B0 /* MXReplyEventParser.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MXReplyEventParser.h; sourceTree = "<group>"; };
 		B11BD44722CB56790064D8B0 /* MXReplyEventParser.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXReplyEventParser.m; sourceTree = "<group>"; };
@@ -2619,8 +2585,6 @@
 		B1798D0524091A0100308A8F /* MXBase64Tools.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXBase64Tools.m; sourceTree = "<group>"; };
 		B17B2BDA2369FC81009D6650 /* MXUIKitBackgroundTask.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MXUIKitBackgroundTask.h; sourceTree = "<group>"; };
 		B17B2BDB2369FC81009D6650 /* MXUIKitBackgroundTask.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MXUIKitBackgroundTask.m; sourceTree = "<group>"; };
-		B182B08523167A640057972E /* MXIdentityServerHashDetails.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MXIdentityServerHashDetails.h; sourceTree = "<group>"; };
-		B182B08623167A640057972E /* MXIdentityServerHashDetails.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MXIdentityServerHashDetails.m; sourceTree = "<group>"; };
 		B18B0E4325FB73C300E32151 /* MXSpaceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MXSpaceService.swift; sourceTree = "<group>"; };
 		B18B0E4925FB783B00E32151 /* MXSpaceCreationParameters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MXSpaceCreationParameters.swift; sourceTree = "<group>"; };
 		B18B0E6625FBDC2F00E32151 /* MXSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MXSpace.swift; sourceTree = "<group>"; };
@@ -3788,7 +3752,6 @@
 				327E9AB9228451E500A98BC1 /* Event */,
 				91CC0FC426A0330900C2A387 /* Media */,
 				32999DDC22DCD139004FF987 /* Push */,
-				B182B08423167A1C0057972E /* IdentityServer */,
 				B14EECD42577DE4400448735 /* Login */,
 				B135065E27E9CB5200BD3276 /* Location */,
 				3281E8B319E42DFE00976E1A /* MXJSONModel.h */,
@@ -3836,18 +3799,6 @@
 				3259CD4C1DF85F6D00186944 /* MXRealmCryptoStore */,
 			);
 			path = Store;
-			sourceTree = "<group>";
-		};
-		3294FD9822F321B0007F1E60 /* ServiceTerms */ = {
-			isa = PBXGroup;
-			children = (
-				3294FD9C22F321B0007F1E60 /* MXServiceTerms.h */,
-				3294FD9A22F321B0007F1E60 /* MXServiceTerms.m */,
-				3294FD9B22F321B0007F1E60 /* MXServiceTermsRestClient.h */,
-				3294FD9922F321B0007F1E60 /* MXServiceTermsRestClient.m */,
-			);
-			name = ServiceTerms;
-			path = NotificationCenter/ServiceTerms;
 			sourceTree = "<group>";
 		};
 		329571941B024D2B00ABB3BA /* Mocks */ = {
@@ -4057,14 +4008,12 @@
 				320DFDC719DD99B60068622A /* Data */,
 				66836AB427CFA17200515780 /* EventStream */,
 				3A858DD82750EE0A006322C1 /* HomeServer */,
-				B113695D230AC9D900E2B2FA /* IdentityServer */,
 				3281E8B219E42DFE00976E1A /* JSONModels */,
 				32A151581DB5254D00400192 /* Lib */,
 				B135064F27E8BC2C00BD3276 /* LocationSharing */,
 				32DC15CA1A8CF7AE006F9AD3 /* NotificationCenter */,
 				EC619D8F24DD834B00663A80 /* PushGateway */,
 				B124BBC6256453C90028996D /* Room */,
-				3294FD9822F321B0007F1E60 /* ServiceTerms */,
 				B18B0E6525FBDC1800E32151 /* Space */,
 				32C6F93019DD814400EA4E9C /* Supporting Files */,
 				ECCA02B9273485A100B6F34F /* Threads */,
@@ -4421,17 +4370,6 @@
 			path = CallKit;
 			sourceTree = "<group>";
 		};
-		B113695D230AC9D900E2B2FA /* IdentityServer */ = {
-			isa = PBXGroup;
-			children = (
-				B113695E230AC9D900E2B2FA /* MXIdentityService.h */,
-				B1136961230AC9D900E2B2FA /* MXIdentityService.m */,
-				B113695F230AC9D900E2B2FA /* MXIdentityServerRestClient.h */,
-				B1136960230AC9D900E2B2FA /* MXIdentityServerRestClient.m */,
-			);
-			path = IdentityServer;
-			sourceTree = "<group>";
-		};
 		B11BD45122CB57BD0064D8B0 /* ReplyEvent */ = {
 			isa = PBXGroup;
 			children = (
@@ -4605,16 +4543,6 @@
 			path = Realm;
 			sourceTree = "<group>";
 		};
-		B182B08423167A1C0057972E /* IdentityServer */ = {
-			isa = PBXGroup;
-			children = (
-				B182B08523167A640057972E /* MXIdentityServerHashDetails.h */,
-				B182B08623167A640057972E /* MXIdentityServerHashDetails.m */,
-			);
-			name = IdentityServer;
-			path = MatrixSDK/JSONModels/IdentityServer;
-			sourceTree = SOURCE_ROOT;
-		};
 		B18B0E6525FBDC1800E32151 /* Space */ = {
 			isa = PBXGroup;
 			children = (
@@ -4687,8 +4615,6 @@
 				C6F935851E5B3BE600FC34BF /* JSONModels */,
 				C6F9357E1E5B3ACA00FC34BF /* MXResponse.swift */,
 				C6F9357B1E5B39CA00FC34BF /* MXRestClient.swift */,
-				B1136966230C1E8600E2B2FA /* MXIdentityService.swift */,
-				B11556ED230C45C600B2A2CF /* MXIdentityServerRestClient.swift */,
 				C6D5D60D1E4FBD2900706C0F /* MXSession.swift */,
 				C6D5D6091E4FA74000706C0F /* MXEnumConstants.swift */,
 				C602B58D1F22A8D700B67D87 /* MXImage.swift */,
@@ -5612,7 +5538,6 @@
 				327E9AEF2289C61100A98BC1 /* MXAggregations.h in Headers */,
 				3A108A3A2580E9C2005EEBE9 /* MXKeyProvider.h in Headers */,
 				32DC15CF1A8CF7AE006F9AD3 /* MXPushRuleConditionChecker.h in Headers */,
-				3294FD9F22F321B0007F1E60 /* MXServiceTermsRestClient.h in Headers */,
 				32954019216385F100E300FC /* MXServerNoticeContent.h in Headers */,
 				322AB584260CD5690017E964 /* MXCachedSyncResponse.h in Headers */,
 				B19A30BE2404268600FB6F35 /* MXQRCodeData.h in Headers */,
@@ -5774,7 +5699,6 @@
 				320BBF421D6C81550079890E /* MXEventsByTypesEnumeratorOnArray.h in Headers */,
 				3252DCB6224BEA610032264F /* MXKeyVerificationTransaction.h in Headers */,
 				EC131B0E2768A0C600712964 /* MXEventTimeline.h in Headers */,
-				B182B08723167A640057972E /* MXIdentityServerHashDetails.h in Headers */,
 				B135066B27EA1F5E00BD3276 /* MXEventAssetType.h in Headers */,
 				B146D50221A5C6D700D8C2C6 /* MXScanManager.h in Headers */,
 				32A31BC420D3FFB0005916C7 /* MXFilter.h in Headers */,
@@ -5800,7 +5724,6 @@
 				EC8A539B25B1BC77004E0802 /* MXCallAnswerEventContent.h in Headers */,
 				EDE70DC828DA22F800099736 /* MXKeyBackupEngine.h in Headers */,
 				ECDA764C27BA963D000C48CF /* MXBooleanCapability.h in Headers */,
-				B1136963230AC9D900E2B2FA /* MXIdentityServerRestClient.h in Headers */,
 				32CAB10B1A925B41008C5BB9 /* MXHTTPOperation.h in Headers */,
 				3275FD9521A6B46600B9C13D /* MXLoginTerms.h in Headers */,
 				EC8A53B325B1BC77004E0802 /* MXUserModel.h in Headers */,
@@ -5892,7 +5815,6 @@
 				71DE22E11BC7C51200284153 /* MXReceiptData.h in Headers */,
 				327E9AD62284803100A98BC1 /* MXEventAnnotation.h in Headers */,
 				327A5F48239805F600ED6329 /* MXKeyVerificationMac.h in Headers */,
-				B1136962230AC9D900E2B2FA /* MXIdentityService.h in Headers */,
 				B19A309C240424BD00FB6F35 /* MXQRCodeTransaction.h in Headers */,
 				EC0B942F271D95CC00B4D440 /* MXFileRoomSummaryStore.h in Headers */,
 				9274AFE81EE580240009BEB6 /* MXCallKitAdapter.h in Headers */,
@@ -5921,7 +5843,6 @@
 				320A8840217F4E3F002EA952 /* MXCurve25519BackupAuthData.h in Headers */,
 				32133021228BF7BC0070BA9B /* MXReactionCountChange.h in Headers */,
 				320DFDDB19DD99B60068622A /* MXRoom.h in Headers */,
-				3294FDA022F321B0007F1E60 /* MXServiceTerms.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5977,7 +5898,6 @@
 				B14EF2A72397E90400758AF0 /* MXPushRuleConditionChecker.h in Headers */,
 				32581DE923C8C0C900832EAA /* MXUserTrustLevel.h in Headers */,
 				EC403835289A672A0067D5B8 /* MXAes256BackupAuthData.h in Headers */,
-				B14EF2A82397E90400758AF0 /* MXServiceTermsRestClient.h in Headers */,
 				EC8A53DB25B1BCC6004E0802 /* MXThirdPartyUsersResponse.h in Headers */,
 				B14EF2A92397E90400758AF0 /* MXServerNoticeContent.h in Headers */,
 				3A108A7F25810C96005EEBE9 /* MXKeyData.h in Headers */,
@@ -6115,7 +6035,6 @@
 				EC60ED90265CFD3B00B39A4E /* MXRoomSync.h in Headers */,
 				B14EF3042397E90400758AF0 /* MXKeyVerificationTransaction.h in Headers */,
 				EC40385B289C38FB0067D5B8 /* MXKeyBackupPreparationInfo.h in Headers */,
-				B14EF3052397E90400758AF0 /* MXIdentityServerHashDetails.h in Headers */,
 				180F858527A2AF3000F4E5A5 /* MXWellKnownTileServerConfig.h in Headers */,
 				324AAC7D2399143400380A66 /* MXKeyVerificationAccept.h in Headers */,
 				B14EF3072397E90400758AF0 /* MXScanManager.h in Headers */,
@@ -6136,7 +6055,6 @@
 				EC116596270FBF090089FA56 /* MXApplicationProtocol.h in Headers */,
 				ECF29BCD264194AE0053E6D6 /* MXCallAssertedIdentityEventContent.h in Headers */,
 				B14EF3112397E90400758AF0 /* MXMegolmExportEncryption.h in Headers */,
-				B14EF3122397E90400758AF0 /* MXIdentityServerRestClient.h in Headers */,
 				B14EF3132397E90400758AF0 /* MXHTTPOperation.h in Headers */,
 				EC60EDC7265CFEA800B39A4E /* MXRoomSyncUnreadNotifications.h in Headers */,
 				91CC0FCB26A033AE00C2A387 /* MXURLPreview.h in Headers */,
@@ -6239,7 +6157,6 @@
 				B14EF34E2397E90400758AF0 /* MXReceiptData.h in Headers */,
 				B14EF34F2397E90400758AF0 /* MXEventAnnotation.h in Headers */,
 				EC60ED86265CFD0700B39A4E /* MXRoomsSyncResponse.h in Headers */,
-				B14EF3502397E90400758AF0 /* MXIdentityService.h in Headers */,
 				B14EF3512397E90400758AF0 /* MXCallKitAdapter.h in Headers */,
 				B14EF3522397E90400758AF0 /* MXSASTransaction.h in Headers */,
 				B14EF3532397E90400758AF0 /* MXNotificationCenter.h in Headers */,
@@ -6271,7 +6188,6 @@
 				B14EF3632397E90400758AF0 /* MXScanRealmFileProvider.h in Headers */,
 				18C26C54273C16C800805154 /* MXEventContentPollStart.h in Headers */,
 				B14EF3642397E90400758AF0 /* MXRoom.h in Headers */,
-				B14EF3652397E90400758AF0 /* MXServiceTerms.h in Headers */,
 				EC8A53AC25B1BC77004E0802 /* MXCallRejectReplacementEventContent.h in Headers */,
 				324DD2AD246AEB7B00377005 /* MXSecretStoragePassphrase.h in Headers */,
 			);
@@ -6640,14 +6556,12 @@
 				3291DC8523DF52E20009732F /* MXRoomCreationParameters.m in Sources */,
 				32C235731F827F3800E38FC5 /* MXRoomOperation.m in Sources */,
 				B1798D0824091A0100308A8F /* MXBase64Tools.m in Sources */,
-				B182B08823167A640057972E /* MXIdentityServerHashDetails.m in Sources */,
 				EC60EDBE265CFE8600B39A4E /* MXRoomSyncAccountData.m in Sources */,
 				EC1165BE27107E330089FA56 /* MXSuggestedRoomListDataFetcher.swift in Sources */,
 				324DD2A2246AE1EF00377005 /* MXEncryptedSecretContent.m in Sources */,
 				329FB1761A0A3A1600A5E88E /* MXRoomMember.m in Sources */,
 				B16C2455283AB0DE00F5D1FE /* MXRealmBeaconMapper.swift in Sources */,
 				3251D41F25AF01D7001E6E77 /* MXUIKitApplicationStateService.swift in Sources */,
-				B1136965230AC9D900E2B2FA /* MXIdentityService.m in Sources */,
 				66836AB727CFA17200515780 /* MXEventStreamService.swift in Sources */,
 				B11BD44922CB56790064D8B0 /* MXReplyEventParser.m in Sources */,
 				ED01915228C64E0400ED3A69 /* MXForwardedRoomKeyEventContent.m in Sources */,
@@ -6656,7 +6570,6 @@
 				EDBCF339281A8D3D00ED5044 /* MXSharedHistoryKeyService.m in Sources */,
 				EC0B941327184E8A00B4D440 /* MXRoomMembersCountMO.swift in Sources */,
 				323360701A403A0D0071A488 /* MXFileStore.m in Sources */,
-				B1136967230C1E8600E2B2FA /* MXIdentityService.swift in Sources */,
 				32A9770521626E5C00919CC0 /* MXServerNotices.m in Sources */,
 				EC1165C827107E330089FA56 /* MXRoomListData.swift in Sources */,
 				323F878F25553D84009E9E67 /* MXTaskProfile.m in Sources */,
@@ -6876,7 +6789,6 @@
 				ED5C754228B3E80300D24E85 /* MXAnalyticsDestination.swift in Sources */,
 				918D30B7273951F400A16405 /* MXStoreService.swift in Sources */,
 				327A5F52239805F600ED6329 /* MXKeyVerificationStart.m in Sources */,
-				3294FD9D22F321B0007F1E60 /* MXServiceTermsRestClient.m in Sources */,
 				EC60ED7D265CFCD100B39A4E /* MXDeviceListResponse.m in Sources */,
 				3A23A73F256D322C00B9D00F /* MXAes.m in Sources */,
 				323547DD2226FC5700F15F94 /* MXCredentials.m in Sources */,
@@ -6929,7 +6841,6 @@
 				32A151491DAF7C0C00400192 /* MXKey.m in Sources */,
 				324DD2AE246AEB7B00377005 /* MXSecretStoragePassphrase.m in Sources */,
 				ECB5D98C2552C9B4000AD89C /* MXStopwatch.swift in Sources */,
-				B1136964230AC9D900E2B2FA /* MXIdentityServerRestClient.m in Sources */,
 				EDD578E32881C37C006739DD /* MXTrustLevelSource.swift in Sources */,
 				F0C34CBB1C18C93700C36F09 /* MXSDKOptions.m in Sources */,
 				B16F35A225F916A00029AE98 /* MXRoomTypeMapper.swift in Sources */,
@@ -6949,7 +6860,6 @@
 				3291D4D51A68FFEB00C3BA41 /* MXFileRoomStore.m in Sources */,
 				329FB1801A0B665800A5E88E /* MXUser.m in Sources */,
 				324AAC73239913AD00380A66 /* MXKeyVerificationDone.m in Sources */,
-				B11556EE230C45C600B2A2CF /* MXIdentityServerRestClient.swift in Sources */,
 				ED5EF145297AB1F200A5ADDA /* MXRoomEventEncryption.swift in Sources */,
 				EDAAC41F28E30F4C00DD89B5 /* (null) in Sources */,
 				321CFDE722525A49004D31DF /* MXSASTransaction.m in Sources */,
@@ -6990,7 +6900,6 @@
 				EC8A53AD25B1BC77004E0802 /* MXCallNegotiateEventContent.m in Sources */,
 				B17982FB2119E4A2001FD722 /* MXRoomPredecessorInfo.m in Sources */,
 				32AF927D240EA0190008A0FD /* MXSecretShareManager.m in Sources */,
-				3294FD9E22F321B0007F1E60 /* MXServiceTerms.m in Sources */,
 				3290293424CB10D000DA7BB6 /* MatrixSDKVersion.m in Sources */,
 				32DC15D11A8CF7AE006F9AD3 /* MXNotificationCenter.m in Sources */,
 				327A5F55239805F600ED6329 /* MXKeyVerificationMac.m in Sources */,
@@ -7258,18 +7167,15 @@
 				B14EF1EA2397E90400758AF0 /* MXRealmMediaScan.m in Sources */,
 				3AB5EBB8270ED1C00058703A /* MXSpaceFileStore.swift in Sources */,
 				B14EF1EB2397E90400758AF0 /* MXRoomOperation.m in Sources */,
-				B14EF1ED2397E90400758AF0 /* MXIdentityServerHashDetails.m in Sources */,
 				B14EF1EE2397E90400758AF0 /* MXRoomMember.m in Sources */,
 				ECBF658226DE2A8500AA3A99 /* MXMemoryRoomOutgoingMessagesStore.m in Sources */,
 				324DD2AF246AEB7B00377005 /* MXSecretStoragePassphrase.m in Sources */,
-				B14EF1EF2397E90400758AF0 /* MXIdentityService.m in Sources */,
 				ECF29BE62641953C0053E6D6 /* MXAssertedIdentityModel.m in Sources */,
 				EC8A53C625B1BC77004E0802 /* MXTurnServerResponse.m in Sources */,
 				ED6DAC0328C76F0A00ECDCB6 /* MXRoomKeyInfo.swift in Sources */,
 				B14EF1F02397E90400758AF0 /* MXReplyEventParser.m in Sources */,
 				B14EF1F12397E90400758AF0 /* MXFileStore.m in Sources */,
 				ED5C754728B3E80300D24E85 /* MXLogger.m in Sources */,
-				B14EF1F22397E90400758AF0 /* MXIdentityService.swift in Sources */,
 				B14EF1F32397E90400758AF0 /* MXServerNotices.m in Sources */,
 				B14EF1F42397E90400758AF0 /* MXMemoryStore.m in Sources */,
 				B14EF1F52397E90400758AF0 /* MXAggregationPaginatedResponse.m in Sources */,
@@ -7479,7 +7385,6 @@
 				324DD2B9246C21C700377005 /* MXSecretStorageKeyCreationInfo.m in Sources */,
 				B135066F27EA44C800BD3276 /* MXLocationServiceError.swift in Sources */,
 				B190AC822833FA8900D6F0C4 /* MXBeaconInfoSummaryRealmStore.swift in Sources */,
-				B14EF24B2397E90400758AF0 /* MXServiceTermsRestClient.m in Sources */,
 				ED6DAC0B28C784AE00ECDCB6 /* Dictionary.swift in Sources */,
 				EC1165C527107E330089FA56 /* MXRoomListDataFilterOptions.swift in Sources */,
 				3A858DE227528EEB006322C1 /* MXHomeserverCapabilitiesService.swift in Sources */,
@@ -7547,7 +7452,6 @@
 				B14EF2642397E90400758AF0 /* MXKey.m in Sources */,
 				EC8A53B825B1BC77004E0802 /* MXCallCandidatesEventContent.m in Sources */,
 				B19A30D124042F0800FB6F35 /* MXSelfVerifyingMasterKeyTrustedQRCodeData.m in Sources */,
-				B14EF2652397E90400758AF0 /* MXIdentityServerRestClient.m in Sources */,
 				B14EF2662397E90400758AF0 /* MXSDKOptions.m in Sources */,
 				EC8A53DF25B1BCC6004E0802 /* MXThirdpartyProtocolsResponse.m in Sources */,
 				ED4114E9292E496C00728459 /* MXBackgroundCrypto.swift in Sources */,
@@ -7574,7 +7478,6 @@
 				EC60EDC9265CFEA800B39A4E /* MXRoomSyncUnreadNotifications.m in Sources */,
 				B14EF26F2397E90400758AF0 /* MXUser.m in Sources */,
 				324AAC772399140D00380A66 /* MXKeyVerificationDone.m in Sources */,
-				B14EF2702397E90400758AF0 /* MXIdentityServerRestClient.swift in Sources */,
 				B14EF2712397E90400758AF0 /* MXSASTransaction.m in Sources */,
 				EC0B9419271855CA00B4D440 /* MXCoreDataRoomSummaryStore.swift in Sources */,
 				B14EF2722397E90400758AF0 /* MXDiscoveredClientConfig.m in Sources */,
@@ -7603,7 +7506,6 @@
 				EC1165BD27107E330089FA56 /* MXRoomListDataFetchOptions.swift in Sources */,
 				ECDA764927BA939E000C48CF /* MXRoomVersionsCapability.m in Sources */,
 				B14EF27F2397E90400758AF0 /* MXRoomPredecessorInfo.m in Sources */,
-				B14EF2802397E90400758AF0 /* MXServiceTerms.m in Sources */,
 				B14EF2812397E90400758AF0 /* MXNotificationCenter.m in Sources */,
 				EC60ED60265CFC2C00B39A4E /* MXSyncResponse.m in Sources */,
 				EC6D007C28E1F15400152144 /* MXDevice.m in Sources */,

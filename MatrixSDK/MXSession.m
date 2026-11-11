@@ -60,7 +60,6 @@ NSString *const kMXSessionIgnoredUsersDidChangeNotification = @"kMXSessionIgnore
 NSString *const kMXSessionDirectRoomsDidChangeNotification = @"kMXSessionDirectRoomsDidChangeNotification";
 NSString *const kMXSessionVirtualRoomsDidChangeNotification = @"kMXSessionVirtualRoomsDidChangeNotification";
 NSString *const kMXSessionAccountDataDidChangeNotification = @"kMXSessionAccountDataDidChangeNotification";
-NSString *const kMXSessionAccountDataDidChangeIdentityServerNotification = @"kMXSessionAccountDataDidChangeIdentityServerNotification";
 NSString *const kMXSessionAccountDataDidChangeBreadcrumbsNotification = @"kMXSessionAccountDataDidChangeBreadcrumbsNotification";
 NSString *const kMXSessionDidCorruptDataNotification = @"kMXSessionDidCorruptDataNotification";
 NSString *const kMXSessionCryptoDidCorruptDataNotification = @"kMXSessionCryptoDidCorruptDataNotification";
@@ -261,8 +260,6 @@ typedef void (^MXOnResumeDone)(void);
         _clientInformationService = [[MXClientInformationService alloc] initWithSession:self
                                                                                  bundle:NSBundle.mainBundle];
         
-        [self setIdentityServer:mxRestClient.identityServer andAccessToken:mxRestClient.credentials.identityServerAccessToken];
-        
         firstSyncDone = NO;
 
         _acknowledgableEventTypes = @[kMXEventTypeStringRoomName,
@@ -430,17 +427,8 @@ typedef void (^MXOnResumeDone)(void);
                 
                 self->_myUser.mxSession = self;
                 
-                // Use the cached agreement to identity server terms.
-                if (self.identityService)
-                {
-                    self.identityService.areAllTermsAgreed = self.store.areAllIdentityServerTermsAgreed;
-                }
-
                 // Load user account data
                 [self handleAccountData:self.store.userAccountData];
-                
-                // Refresh identity server terms with complete account data
-                [self refreshIdentityServerServiceTerms];
 
                 // Load MXRoomSummaries from the store
                 NSDate *startDate2 = [NSDate date];
@@ -810,35 +798,6 @@ typedef void (^MXOnResumeDone)(void);
             }
         });
     }];
-}
-
-- (void)setIdentityServer:(NSString *)identityServer andAccessToken:(NSString *)accessToken
-{
-    MXLogDebug(@"[MXSession] setIdentityServer: %@", identityServer);
-    
-    matrixRestClient.identityServer = identityServer;
-
-    if (identityServer)
-    {
-        _identityService = [[MXIdentityService alloc] initWithIdentityServer:identityServer accessToken:accessToken andHomeserverRestClient:matrixRestClient];
-        
-        // Only refresh the terms after the first sync to
-        // avoid multiple requests from -setStore:success:failure:
-        if (firstSyncDone)
-        {
-            [self refreshIdentityServerServiceTerms];
-        }
-    }
-    else
-    {
-        _identityService = nil;
-    }
-
-    MXWeakify(self);
-    matrixRestClient.identityServerAccessTokenHandler = ^MXHTTPOperation *(void (^success)(NSString *accessToken), void (^failure)(NSError *error)) {
-        MXStrongifyAndReturnValueIfNil(self, nil);
-        return [self.identityService accessTokenWithSuccess:success failure:failure];
-    };
 }
 
 - (void)start:(void (^)(void))onServerSyncDone
@@ -1899,40 +1858,6 @@ typedef void (^MXOnResumeDone)(void);
                 [_accountData updateWithEvent:event];
             }
 
-            if ([event[@"type"] isEqualToString:kMXAccountDataTypeIdentityServer])
-            {
-                NSString *identityServer = self.accountDataIdentityServer;
-                if (identityServer != self.identityService.identityServer
-                    && ![identityServer isEqualToString:self.identityService.identityServer])
-                {
-                    MXLogDebug(@"[MXSession] handleAccountData: Update identity server: %@ -> %@", self.identityService.identityServer, identityServer);
-                    
-                    // Reset the cached agreement to the identity server's terms.
-                    // This will be refreshed once the new identity server is set.
-                    if (self.store.areAllIdentityServerTermsAgreed)
-                    {
-                        self.store.areAllIdentityServerTermsAgreed = NO;
-                    }
-
-                    // Use the IS from the account data
-                    [self setIdentityServer:identityServer andAccessToken:nil];
-                    
-                    [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionAccountDataDidChangeIdentityServerNotification
-                                                                        object:self
-                                                                      userInfo:nil];
-                }
-            }
-            
-            if([event[@"type"] isEqualToString:kMXAccountDataTypeAcceptedTerms])
-            {
-                // Only refresh the terms after the first sync to
-                // avoid multiple requests from -setStore:success:failure:
-                if (firstSyncDone)
-                {
-                    [self refreshIdentityServerServiceTerms];
-                }
-            }
-            
             if ([event[@"type"] isEqualToString:kMXAccountDataTypeBreadcrumbs])
             {
                 [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionAccountDataDidChangeBreadcrumbsNotification
@@ -2433,41 +2358,6 @@ typedef void (^MXOnResumeDone)(void);
                      failure:(void (^)(NSError *error))failure
 {
     return [self joinRoom:roomIdOrAlias viaServers:viaServers withThirdPartySigned:nil success:success failure:failure];
-}
-
-- (MXHTTPOperation*)joinRoom:(NSString*)roomIdOrAlias
-                  viaServers:(NSArray<NSString*>*)viaServers
-                 withSignUrl:(NSString*)signUrl
-                     success:(void (^)(MXRoom *room))success
-                     failure:(void (^)(NSError *error))failure
-{
-    if (!self.identityService)
-    {
-        MXLogDebug(@"[MXSession] Missing identity service");
-        failure([NSError errorWithDomain:kMXNSErrorDomain code:0 userInfo:@{
-                                                                            NSLocalizedDescriptionKey: @"Missing identity service"
-                                                                            }]);
-        return nil;
-    }
-    
-    MXHTTPOperation *httpOperation;
-    
-    MXWeakify(self);
-    httpOperation = [self.identityService signUrl:signUrl success:^(NSDictionary *thirdPartySigned) {
-        MXStrongifyAndReturnIfNil(self);
-        
-        MXHTTPOperation *httpOperation2 = [self joinRoom:roomIdOrAlias viaServers:viaServers withThirdPartySigned:thirdPartySigned success:success failure:failure];
-        
-        // Transfer the new AFHTTPRequestOperation to the returned MXHTTPOperation
-        // So that user has hand on it
-        if (httpOperation)
-        {
-            httpOperation.operation = httpOperation2.operation;
-        }
-        
-    } failure:failure];
-    
-    return httpOperation;
 }
 
 - (MXHTTPOperation*)leaveRoom:(NSString*)roomId
@@ -4331,168 +4221,6 @@ typedef void (^MXOnResumeDone)(void);
             success();
         }
     } failure:failure];
-}
-
-- (MXHTTPOperation *)setAccountDataIdentityServer:(NSString *)identityServer
-                                          success:(void (^)(void))success
-                                          failure:(void (^)(NSError *))failure
-{
-    // Sanitise the passed URL
-    if (!identityServer.length)
-    {
-        identityServer = nil;
-    }
-    if (identityServer)
-    {
-        if (![identityServer hasPrefix:@"http"])
-        {
-            identityServer = [NSString stringWithFormat:@"https://%@", identityServer];
-        }
-        if ([identityServer hasSuffix:@"/"])
-        {
-            identityServer = [identityServer substringToIndex:identityServer.length - 1];
-        }
-    }
-
-    MXLogDebug(@"[MXSession] setAccountDataIdentityServer: %@", identityServer);
-
-    MXHTTPOperation *operation;
-    if (identityServer)
-    {
-        // Does the URL point to a true IS
-        __block MXIdentityService *identityService = [[MXIdentityService alloc] initWithIdentityServer:identityServer accessToken:nil andHomeserverRestClient:matrixRestClient];
-
-        operation = [identityService pingIdentityServer:^{
-            identityService = nil;
-
-            MXHTTPOperation *operation2 = [self setAccountData:@{
-                                                                 kMXAccountDataKeyIdentityServer:identityServer
-                                                                 }
-                                                       forType:kMXAccountDataTypeIdentityServer
-                                                       success:success failure:failure];
-            
-            [operation mutateTo:operation2];
-
-        } failure:^(NSError * _Nonnull error) {
-            identityService = nil;
-
-            MXLogDebug(@"[MXSession] setAccountDataIdentityServer: Invalid identity server. Error: %@", error);
-
-            if (failure)
-            {
-                failure(error);
-            }
-        }];
-    }
-    else
-    {
-        operation = [self setAccountData:@{
-                                            kMXAccountDataKeyIdentityServer:NSNull.null
-                                            }
-                                  forType:kMXAccountDataTypeIdentityServer
-                                  success:success failure:failure];
-    }
-
-    return operation;
-}
-
-- (BOOL)hasAccountDataIdentityServerValue
-{
-    return ([self.accountData accountDataForEventType:kMXAccountDataTypeIdentityServer] != nil);
-}
-
-- (NSString *)accountDataIdentityServer
-{
-    NSString *accountDataIdentityServer;
-
-    NSDictionary *content = [self.accountData accountDataForEventType:kMXAccountDataTypeIdentityServer];
-    MXJSONModelSetString(accountDataIdentityServer, content[kMXAccountDataKeyIdentityServer]);
-
-    return accountDataIdentityServer;
-}
-
-- (void)refreshIdentityServerServiceTerms
-{
-    if (!self.identityService)
-    {
-        MXLogDebug(@"[MXSession] No identity service available to check terms for.")
-        return;
-    }
-    
-    NSString *baseURL = self.identityService.identityServer;
-    
-    // Get the access token for the identity service
-    [self.identityService accessTokenWithSuccess:^(NSString * _Nullable accessToken) {
-        // Create the service terms and use this to update the identity service.
-        MXServiceTerms *serviceTerms = [[MXServiceTerms alloc] initWithBaseUrl:baseURL
-                                                                   serviceType:MXServiceTypeIdentityService
-                                                                 matrixSession:self
-                                                                   accessToken:accessToken];
-        
-        [serviceTerms areAllTermsAgreed:^(NSProgress * _Nonnull agreedTermsProgress) {
-            // Ensure the identity server hasn't changed during the requests
-            if (self.identityService.identityServer != baseURL)
-            {
-                return;
-            }
-            
-            // Set the value in the identity service.
-            BOOL areAllTermsAgreed = agreedTermsProgress.finished;
-            self.identityService.areAllTermsAgreed = areAllTermsAgreed;
-            
-            // And update the store if necessary.
-            if (self.store.areAllIdentityServerTermsAgreed != areAllTermsAgreed)
-            {
-                self.store.areAllIdentityServerTermsAgreed = areAllTermsAgreed;
-            }
-        } failure:nil];
-    } failure:^(NSError * _Nonnull error) {
-        MXLogDebug(@"[MXSession] Unable to check identity server terms due to missing token.")
-    }];
-}
-
-- (void)prepareIdentityServiceForTermsWithDefault:(NSString *)defaultIdentityServerUrlString
-                                          success:(void (^)(MXSession *session, NSString *baseURL, NSString *accessToken))success
-                                          failure:(void (^)(NSError *error))failure
-{
-    MXIdentityService *identityService = self.identityService;
-    
-    if (!identityService)
-    {
-        NSString *baseURL = self.accountDataIdentityServer ?: defaultIdentityServerUrlString;
-        identityService = [[MXIdentityService alloc] initWithIdentityServer:baseURL
-                                                                accessToken:nil
-                                                    andHomeserverRestClient:self.matrixRestClient];
-    }
-
-    // Get the identity service's access token.
-    [identityService accessTokenWithSuccess:^(NSString * _Nullable accessToken) {
-        MXWeakify(self);
-        
-        // Set the identity server in the session and account data as this will be nil if
-        // the terms were previously declined. These will be reverted if declined once more.
-        [self setIdentityServer:identityService.identityServer andAccessToken:accessToken];
-        [self setAccountDataIdentityServer:identityService.identityServer success:^{
-            
-            MXStrongifyAndReturnIfNil(self);
-            
-            // Call the completion with the final details
-            success(self, identityService.identityServer, accessToken);
-            
-        } failure:^(NSError *error) {
-            // Something went wrong setting the account data identity service
-            MXLogErrorDetails(@"[MXSession] Error preparing identity server terms", @{
-                @"error": error ?: @"unknown"
-            });
-            failure(error);
-        }];
-    } failure:^(NSError * _Nonnull error) {
-        // Something went wrong getting the identity service's access token.
-        MXLogErrorDetails(@"[MXSession] Error preparing identity server terms", @{
-            @"error": error ?: @"unknown"
-        });
-        failure(error);
-    }];
 }
 
 - (void)updateBreadcrumbsWithRoomWithId:(NSString *)roomId

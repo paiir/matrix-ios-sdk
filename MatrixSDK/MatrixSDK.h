@@ -99,7 +99,6 @@ FOUNDATION_EXPORT NSString *MatrixSDKVersion;
 #import "MXServerNotices.h"
 
 #import "MXAutoDiscovery.h"
-#import "MXServiceTerms.h"
 
 #import "MXEventUnsignedData.h"
 #import "MXEventRelations.h"

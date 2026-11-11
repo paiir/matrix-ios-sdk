@@ -38,7 +38,7 @@
 
 @synthesize roomSummaryStore;
 
-@synthesize storeService, eventStreamToken, userAccountData, syncFilterId, homeserverWellknown, areAllIdentityServerTermsAgreed;
+@synthesize storeService, eventStreamToken, userAccountData, syncFilterId, homeserverWellknown;
 @synthesize homeserverCapabilities;
 @synthesize supportedMatrixVersions;
 
@@ -55,7 +55,6 @@
         roomUnreaded = [[NSMutableSet alloc] init];
         roomSummaryStore = [[MXMemoryRoomSummaryStore alloc] init];
         maxUploadSize = -1;
-        areAllIdentityServerTermsAgreed = NO;
         executionQueue = dispatch_queue_create("MXMemoryStoreExecutionQueue", DISPATCH_QUEUE_SERIAL);
     }
     return self;

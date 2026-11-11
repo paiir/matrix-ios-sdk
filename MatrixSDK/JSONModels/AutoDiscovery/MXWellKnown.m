@@ -17,7 +17,6 @@
 #import "MXWellKnown.h"
 
 static NSString *const kMXHomeServerKey = @"m.homeserver";
-static NSString *const kMXIdentityServerKey = @"m.identity_server";
 static NSString *const kMXIntegrationsKey = @"m.integrations";
 
 static NSString *const kMXTileServerKey = @"m.tile_server";
@@ -46,7 +45,6 @@ static NSString *const kMXAuthenticationKey = @"org.matrix.msc2965.authenticatio
         wellknown = [MXWellKnown new];
         wellknown.homeServer = homeServerBaseConfig;
 
-        MXJSONModelSetMXJSONModel(wellknown.identityServer, MXWellKnownBaseConfig, JSONDictionary[kMXIdentityServerKey]);
         MXJSONModelSetMXJSONModel(wellknown.integrations, MXWellknownIntegrations, JSONDictionary[kMXIntegrationsKey]);
         MXJSONModelSetMXJSONModel(wellknown.authentication, MXWellKnownAuthentication, JSONDictionary[kMXAuthenticationKey])
         
@@ -72,7 +70,7 @@ static NSString *const kMXAuthenticationKey = @"org.matrix.msc2965.authenticatio
 
 - (NSString *)description
 {
-    return [NSString stringWithFormat:@"<MXWellKnown: %p> homeserver: %@ - identityServer: %@", self, _homeServer.baseUrl, _identityServer.baseUrl];
+    return [NSString stringWithFormat:@"<MXWellKnown: %p> homeserver: %@", self, _homeServer.baseUrl];
 }
 
 
@@ -84,7 +82,6 @@ static NSString *const kMXAuthenticationKey = @"org.matrix.msc2965.authenticatio
     if (self)
     {
         _homeServer = [aDecoder decodeObjectForKey:kMXHomeServerKey];
-        _identityServer = [aDecoder decodeObjectForKey:kMXIdentityServerKey];
         _integrations = [aDecoder decodeObjectForKey:kMXIntegrationsKey];
         _tileServer = [aDecoder decodeObjectForKey:kMXTileServerKey];
         _authentication = [aDecoder decodeObjectForKey:kMXAuthenticationKey];
@@ -96,7 +93,6 @@ static NSString *const kMXAuthenticationKey = @"org.matrix.msc2965.authenticatio
 - (void)encodeWithCoder:(NSCoder *)aCoder
 {
     [aCoder encodeObject:_homeServer forKey:kMXHomeServerKey];
-    [aCoder encodeObject:_identityServer forKey:kMXIdentityServerKey];
     [aCoder encodeObject:_integrations forKey:kMXIntegrationsKey];
     [aCoder encodeObject:_tileServer forKey:kMXTileServerKey];
     [aCoder encodeObject:_authentication forKey:kMXAuthenticationKey];

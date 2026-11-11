@@ -43,7 +43,7 @@ NS_ASSUME_NONNULL_BEGIN
  Find client config
 
  - do the .well-known request
- - validate homeserver url and identity server url if provide in .well-known result
+ - validate homeserver url provided in .well-known result
  - return action and .well-known data
 
  @param complete A block object called when the operation succeeds.

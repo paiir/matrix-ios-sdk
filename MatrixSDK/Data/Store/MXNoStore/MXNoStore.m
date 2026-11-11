@@ -280,15 +280,6 @@
     }
 }
 
-- (BOOL)areAllIdentityServerTermsAgreed
-{
-    return NO;
-}
-
-- (void)setAreAllIdentityServerTermsAgreed:(BOOL)areAllIdentityServerTermsAgreed
-{
-}
-
 - (NSArray<NSString *> *)roomIds
 {
     return @[];

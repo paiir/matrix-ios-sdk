@@ -17,14 +17,11 @@
 #import "MXAutoDiscovery.h"
 
 #import "MXRestClient.h"
-#import "MXIdentityService.h"
 
 @interface MXAutoDiscovery ()
 {
     MXRestClient *restClient;
 }
-
-@property (nonatomic, strong) MXIdentityService *identityService;
 
 @end
 
@@ -127,64 +124,19 @@
 - (MXHTTPOperation *)validateHomeserverAndProceed:(MXWellKnown*)wellKnown
                                          complete:(void (^)(MXDiscoveredClientConfig * _Nonnull))complete
 {
-    NSString *identityServer = wellKnown.identityServer.baseUrl;
-    
     restClient = [[MXRestClient alloc] initWithHomeServer:wellKnown.homeServer.baseUrl andOnUnrecognizedCertificateBlock:nil];
-    restClient.identityServer = identityServer;
-    
-    self.identityService = [[MXIdentityService alloc] initWithIdentityServer:identityServer accessToken:nil andHomeserverRestClient:restClient];
 
     // Ping one CS API to check the HS
     MXHTTPOperation *operation;
     operation = [restClient supportedMatrixVersions:^(MXMatrixVersions *matrixVersions) {
 
-        if (!wellKnown.identityServer)
-        {
-            MXLogDebug(@"[MXAutoDiscovery] validateHomeserverAndProceed: PROMPT. wellKnown: %@", wellKnown);
-            complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionPrompt andWellKnown:wellKnown]);
-        }
-        else
-        {
-            // If m.identity_server is present, it must be valid
-            if (!wellKnown.identityServer.baseUrl)
-            {
-                MXLogDebug(@"[MXAutoDiscovery] validateHomeserverAndProceed: FAIL_ERROR (No identity server base_url)");
-                complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionFailError]);
-            }
-            else if ([self isValidURL:wellKnown.identityServer.baseUrl])
-            {
-                MXHTTPOperation *operation2 = [self validateIdentityServerAndFinish:wellKnown complete:complete];
-                [operation mutateTo:operation2];
-            }
-            else
-            {
-                MXLogDebug(@"[MXAutoDiscovery] validateHomeserverAndProceed: FAIL_ERROR (invalid identity server base_url)");
-                complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionFailError]);
-            }
-        }
-
-    } failure:^(NSError *error) {
-        complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionFailError]);
-    }];
-
-    return operation;
-}
-
-- (MXHTTPOperation *)validateIdentityServerAndFinish:(MXWellKnown*)wellKnown
-                                            complete:(void (^)(MXDiscoveredClientConfig * _Nonnull))complete
-{
-    MXHTTPOperation *operation;
-    operation = [self.identityService pingIdentityServer:^{
-        
-        MXLogDebug(@"[MXAutoDiscovery] validateIdentityServerAndFinish: PROMPT. wellKnown: %@", wellKnown);
+        MXLogDebug(@"[MXAutoDiscovery] validateHomeserverAndProceed: PROMPT. wellKnown: %@", wellKnown);
         complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionPrompt andWellKnown:wellKnown]);
-        
+
     } failure:^(NSError *error) {
-        
-        MXLogDebug(@"[MXAutoDiscovery] validateIdentityServerAndFinish: FAIL_ERROR (invalid identity server not responding)");
         complete([[MXDiscoveredClientConfig alloc] initWithAction:MXDiscoveredClientConfigActionFailError]);
     }];
-    
+
     return operation;
 }
 

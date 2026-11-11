@@ -34,11 +34,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, nullable) NSString *homeServer;
 
 /**
- The identity server url (ex: "https://vector.im").
- */
-@property (nonatomic, nullable) NSString *identityServer;
-
-/**
  The obtained user id.
  */
 @property (nonatomic, nullable) NSString *userId;
@@ -57,11 +52,6 @@ NS_ASSUME_NONNULL_BEGIN
  The refresh token, which can be used to obtain new access tokens. (optional)
 */
 @property (nonatomic, nullable) NSString *refreshToken;
-
-/**
- The access token to create a MXIdentityServerRestClient
- */
-@property (nonatomic, nullable) NSString *identityServerAccessToken;
 
 /**
  The device id.

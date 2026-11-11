@@ -30,17 +30,12 @@ NS_ASSUME_NONNULL_BEGIN
  * {
  *     "m.homeserver": {
  *         "base_url": "https://matrix.org"
- *     },
- *     "m.identity_server": {
- *         "base_url": "https://vector.im"
  *     }
  * }
  */
 @interface MXWellKnown : MXJSONModel<NSCoding>
 
 @property (nonatomic) MXWellKnownBaseConfig *homeServer;
-
-@property (nonatomic, nullable) MXWellKnownBaseConfig *identityServer;
 
 @property (nonatomic, nullable) MXWellknownIntegrations *integrations;
 

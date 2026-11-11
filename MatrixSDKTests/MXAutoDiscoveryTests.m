@@ -24,7 +24,6 @@
 #pragma mark - Constant definition
 static NSString *const kWellKnowPath = @".well-known/matrix/client";
 static NSString *const kVersionPath = @"_matrix/client/versions";
-static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
 
 @interface MXAutoDiscoveryTests : XCTestCase
 @end
@@ -232,55 +231,19 @@ static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
 
         XCTAssertEqual(discoveredClientConfig.action, MXDiscoveredClientConfigActionPrompt);
         XCTAssertEqualObjects(discoveredClientConfig.wellKnown.homeServer.baseUrl, baseURL);
-        XCTAssertNil(discoveredClientConfig.wellKnown.identityServer);
 
         [expectation fulfill];
     }];
 }
 
-// If base_url from m.identity_server is not a valid IS, then FAIL_ERROR.
-- (void)testAutoDiscoveryInvalidIdendityServer
-{
-    NSString *baseURL = @"https://myhs.org";
-    NSString *identityServerBaseURL = @"https://boom.org";
-
-    NSDictionary *mockBody = @{
-                               @"m.homeserver": @{
-                                       @"base_url" : baseURL
-                                       },
-                               @"m.identity_server": @{
-                                       @"base_url": identityServerBaseURL
-                                       }
-                               };
-    NSDictionary *hsVersionResponse = @{
-                                        @"versions": @[@"r0.4.0"],
-                                        @"unstable_features": @{
-                                                @"m.lazy_load_members": @(YES)
-                                                }
-                                        };
-    [self stubRequestsContaining:kWellKnowPath withJSONResponse:mockBody statusCode:200];
-    [self stubRequestsContaining:kVersionPath withJSONResponse:hsVersionResponse statusCode:200];
-    [self stubRequestsContaining:kIdentityServerPingPath withResponse:nil statusCode:404];
-
-    [self doFindClientConfig:^(XCTestExpectation *expectation, MXDiscoveredClientConfig * _Nonnull discoveredClientConfig) {
-
-        XCTAssertEqual(discoveredClientConfig.action, MXDiscoveredClientConfigActionFailError);
-        [expectation fulfill];
-    }];
-}
-
-// If base_url from m.homeserver and m.identity_server are valid HS and IS, then PROMPT.
+// If base_url from m.homeserver is a valid HS, then PROMPT.
 - (void)testAutoDiscoverySuccessful
 {
     NSString *baseURL = @"https://myhs.org";
-    NSString *identityServerBaseURL = @"https://boom.org";
 
     NSDictionary *mockBody = @{
                                @"m.homeserver": @{
                                        @"base_url" : baseURL
-                                       },
-                               @"m.identity_server": @{
-                                       @"base_url": identityServerBaseURL
                                        }
                                };
     NSDictionary *hsVersionResponse = @{
@@ -289,16 +252,13 @@ static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
                                                 @"m.lazy_load_members": @(YES)
                                                 }
                                         };
-    NSDictionary *identityServerResponse = @{};
     [self stubRequestsContaining:kWellKnowPath withJSONResponse:mockBody statusCode:200];
     [self stubRequestsContaining:kVersionPath withJSONResponse:hsVersionResponse statusCode:200];
-    [self stubRequestsContaining:kIdentityServerPingPath withJSONResponse:identityServerResponse statusCode:202];
 
     [self doFindClientConfig:^(XCTestExpectation *expectation, MXDiscoveredClientConfig * _Nonnull discoveredClientConfig) {
 
         XCTAssertEqual(discoveredClientConfig.action, MXDiscoveredClientConfigActionPrompt);
         XCTAssertEqualObjects(discoveredClientConfig.wellKnown.homeServer.baseUrl, baseURL);
-        XCTAssertEqualObjects(discoveredClientConfig.wellKnown.identityServer.baseUrl, identityServerBaseURL);
 
         [expectation fulfill];
     }];
@@ -310,14 +270,10 @@ static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
 - (void)testAutoDiscoverySuccessfulWithNoContentType
 {
     NSString *baseURL = @"https://myhs.org";
-    NSString *identityServerBaseURL = @"https://boom.org";
 
     NSDictionary *mockBody = @{
                                @"m.homeserver": @{
                                        @"base_url" : baseURL
-                                       },
-                               @"m.identity_server": @{
-                                       @"base_url": identityServerBaseURL
                                        }
                                };
     NSDictionary *hsVersionResponse = @{
@@ -326,17 +282,14 @@ static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
                                                 @"m.lazy_load_members": @(YES)
                                                 }
                                         };
-    NSDictionary *identityServerResponse = @{};
     // Do no return a content type
     [self stubRequestsContaining:kWellKnowPath withResponse:[MXTools serialiseJSONObject:mockBody] statusCode:200 headers:nil];
     [self stubRequestsContaining:kVersionPath withJSONResponse:hsVersionResponse statusCode:200];
-    [self stubRequestsContaining:kIdentityServerPingPath withJSONResponse:identityServerResponse statusCode:202];
 
     [self doFindClientConfig:^(XCTestExpectation *expectation, MXDiscoveredClientConfig * _Nonnull discoveredClientConfig) {
 
         XCTAssertEqual(discoveredClientConfig.action, MXDiscoveredClientConfigActionPrompt);
         XCTAssertEqualObjects(discoveredClientConfig.wellKnown.homeServer.baseUrl, baseURL);
-        XCTAssertEqualObjects(discoveredClientConfig.wellKnown.identityServer.baseUrl, identityServerBaseURL);
 
         [expectation fulfill];
     }];
@@ -400,7 +353,6 @@ static NSString *const kIdentityServerPingPath = @"_matrix/identity/api/v1";
 //
 //        XCTAssertEqual(discoveredClientConfig.action, MXDiscoveredClientConfigActionPrompt);
 //        XCTAssertEqualObjects(discoveredClientConfig.wellKnown.homeServer.baseUrl, @"https://matrix.org");
-//        XCTAssertEqualObjects(discoveredClientConfig.wellKnown.identityServer.baseUrl,  @"https://vector.im");
 //
 //        [expectation fulfill];
 //

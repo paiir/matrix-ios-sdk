@@ -202,7 +202,6 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
         authenticatedContentPathPrefix = kMXAuthenticatedContentPrefixPath;
         
         credentials = inCredentials;
-        _identityServer = credentials.identityServer;
         _unauthenticatedHandler = unauthenticatedHandler;
         _persistTokenDataHandler = persistentTokenDataHandler;
         if (credentials.homeServer)
@@ -3774,7 +3773,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
         return nil;
     }
 
-    NSURL *identityServerURL = [NSURL URLWithString:self.credentials.identityServer];
+    NSURL *identityServerURL = [NSURL URLWithString:self.identityServer];
     NSDictionary *parameters = @{
                                  @"three_pid_creds": @{
                                          @"id_server": identityServerURL.host,
@@ -3899,7 +3898,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
         return nil;
     }
 
-    NSURL *identityServerURL = [NSURL URLWithString:self.credentials.identityServer];
+    NSURL *identityServerURL = [NSURL URLWithString:self.identityServer];
     NSDictionary *parameters = @{
                                  @"id_server": identityServerURL.host,
                                  @"sid": sid,
@@ -3953,7 +3952,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
         return nil;
     }
 
-    NSURL *identityServerURL = [NSURL URLWithString:self.credentials.identityServer];
+    NSURL *identityServerURL = [NSURL URLWithString:self.identityServer];
     NSDictionary *parameters = @{
                                  @"id_server": identityServerURL.host,
                                  @"medium": medium,
