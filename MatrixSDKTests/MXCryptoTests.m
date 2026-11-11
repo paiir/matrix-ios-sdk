@@ -98,62 +98,6 @@
 }
 
 
-#pragma mark - MXCrypto
-
-- (void)testEnableCrypto
-{
-    [matrixSDKTestsData doMXSessionTestWithBob:self readyToTest:^(MXSession *mxSession, XCTestExpectation *expectation) {
-
-        XCTAssertNil(mxSession.crypto, @"Crypto is disabled by default");
-
-        MXKeyProvider.sharedInstance.delegate = [[MXKeyProviderStub alloc] init];
-        [mxSession enableCrypto:YES success:^{
-            MXKeyProvider.sharedInstance.delegate = nil;
-
-            XCTAssert(mxSession.crypto);
-
-            [mxSession enableCrypto:NO success:^{
-
-                XCTAssertNil(mxSession.crypto);
-                [expectation fulfill];
-
-            } failure:^(NSError *error) {
-                XCTFail(@"The request should not fail - NSError: %@", error);
-                [expectation fulfill];
-            }];
-
-        } failure:^(NSError *error) {
-            XCTFail(@"The request should not fail - NSError: %@", error);
-            [expectation fulfill];
-        }];
-    }];
-}
-
-- (void)testMXSDKOptionsEnableCryptoWhenOpeningMXSession
-{
-    [MXSDKOptions sharedInstance].enableCryptoWhenStartingMXSession = YES;
-    MXKeyProvider.sharedInstance.delegate = [[MXKeyProviderStub alloc] init];
-
-    [matrixSDKTestsData doMXSessionTestWithBob:self readyToTest:^(MXSession *mxSession, XCTestExpectation *expectation) {
-        // Reset the option to not disturb other tests
-        [MXSDKOptions sharedInstance].enableCryptoWhenStartingMXSession = NO;
-        MXKeyProvider.sharedInstance.delegate = nil;
-
-        XCTAssert(mxSession.crypto);
-
-        [mxSession enableCrypto:NO success:^{
-
-            XCTAssertNil(mxSession.crypto);
-            [expectation fulfill];
-
-        } failure:^(NSError *error) {
-            XCTFail(@"The request should not fail - NSError: %@", error);
-            [expectation fulfill];
-        }];
-
-    }];
-}
-
 #pragma mark - MXSession
 
 // Test MXSession.event(withEventId:)

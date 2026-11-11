@@ -40,7 +40,6 @@ public enum MXBackgroundSyncServiceError: Error {
     private let processingQueue: DispatchQueue
     public let credentials: MXCredentials
     private let syncResponseStoreManager: MXSyncResponseStoreManager
-    private let crypto: MXBackgroundCrypto
     private var store: MXStore
     private let restClient: MXRestClient
     private var pushRulesManager: MXBackgroundPushRulesManager
@@ -89,9 +88,6 @@ public enum MXBackgroundSyncServiceError: Error {
         self.restClient = restClient
         
         store = MXBackgroundStore(withCredentials: credentials)
-        
-        MXLog.debug("[MXBackgroundSyncService] init: constructing crypto")
-        crypto = MXBackgroundCryptoV2(credentials: credentials, restClient: restClient)
         
         pushRulesManager = MXBackgroundPushRulesManager(withCredentials: credentials)
         MXLog.debug("[MXBackgroundSyncService] init complete")
@@ -250,59 +246,12 @@ public enum MXBackgroundSyncServiceError: Error {
             updateBackgroundServiceStoresIfNeeded()
         }
         
-        /// Inline function to handle decryption failure
-        func handleDecryptionFailure(withError error: Error?) {
-            if allowSync {
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Launch a background sync.")
-                self.launchBackgroundSync(forEventId: eventId, roomId: roomId, completion: completion)
-            } else {
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Do not sync anymore.")
-                Queues.dispatchQueue.async {
-                    completion(.failure(error ?? MXBackgroundSyncServiceError.decryptionFailure))
-                }
-            }
-        }
-
         /// Inline function to handle encryption for event, either from cache or from the backend
         /// - Parameter event: The event to be handled
         func handleEncryption(forEvent event: MXEvent) {
-            if !event.isEncrypted {
-                //  not encrypted, go on processing
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Event not encrypted.")
-                Queues.dispatchQueue.async {
-                    completion(.success(event))
-                }
-                return
-            }
-            
-            //  encrypted
-            if event.clear != nil {
-                //  already decrypted
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Event already decrypted.")
-                Queues.dispatchQueue.async {
-                    completion(.success(event))
-                }
-                return
-            }
-            
-            //  should decrypt it first
-            if crypto.canDecryptEvent(event) {
-                //  we have keys to decrypt the event
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Event needs to be decrpyted, and we have the keys to decrypt it.")
-                
-                do {
-                    try crypto.decryptEvent(event)
-                    Queues.dispatchQueue.async {
-                        completion(.success(event))
-                    }
-                } catch let error {
-                    MXLog.debug("[MXBackgroundSyncService] fetchEvent: Decryption failed even crypto claimed it has the keys.")
-                    handleDecryptionFailure(withError: error)
-                }
-            } else {
-                //  we don't have keys to decrypt the event
-                MXLog.debug("[MXBackgroundSyncService] fetchEvent: Event needs to be decrypted, but we don't have the keys to decrypt it.")
-                handleDecryptionFailure(withError: nil)
+            //  end-to-end encryption is not supported: an encrypted event is returned without decrypting it
+            Queues.dispatchQueue.async {
+                completion(.success(event))
             }
         }
         
@@ -392,15 +341,8 @@ public enum MXBackgroundSyncServiceError: Error {
                 Task {
                     await self.handleSyncResponse(syncResponse, syncToken: eventStreamToken)
                     
-                    if let event = self.syncResponseStoreManager.event(withEventId: eventId, inRoom: roomId),
-                       !self.crypto.canDecryptEvent(event),
-                       (syncResponse.toDevice?.events ?? []).count > 0 {
-                        //  we got the event but not the keys to decrypt it. continue to sync
-                        self.launchBackgroundSync(forEventId: eventId, roomId: roomId, completion: completion)
-                    } else {
-                        //  do not allow to sync anymore
-                        self._event(withEventId: eventId, inRoom: roomId, allowSync: false, completion: completion)
-                    }
+                    //  do not allow to sync anymore
+                    self._event(withEventId: eventId, inRoom: roomId, allowSync: false, completion: completion)
                 }
             case .failure(let error):
                 guard let _ = self else {
@@ -431,8 +373,6 @@ public enum MXBackgroundSyncServiceError: Error {
             pushRulesManager.handleAccountData(accountData)
         }
         syncResponseStoreManager.updateStore(with: syncResponse, syncToken: syncToken)
-        
-        await crypto.handleSyncResponse(syncResponse)
         
         if MXSDKOptions.sharedInstance().autoAcceptRoomInvites,
            let invitedRooms = syncResponse.rooms?.invite {

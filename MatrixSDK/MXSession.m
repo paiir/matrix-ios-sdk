@@ -545,28 +545,10 @@ typedef void (^MXOnResumeDone)(void);
                              success:(void (^)(id<MXCrypto> crypto))success
                              failure:(void (^)(NSError *error))failure
 {
-    BOOL enableCrypto = [MXSDKOptions sharedInstance].enableCryptoWhenStartingMXSession || [MXCryptoV2Factory.shared hasCryptoDataFor:self];
-    if (!enableCrypto)
-    {
-        MXLogWarning(@"[MXSession] initializeCrypto: Not starting crypto automatically due to SDK settings");
-        dispatch_async(dispatch_get_main_queue(), ^{
-            success(nil);
-        });
-        return;
-    }
-    
-    [MXCryptoV2Factory.shared buildCryptoWithSession:self
-                                   migrationProgress:progress
-                                             success:^(id<MXCrypto> crypto) {
-        
-        MXLogDebug(@"[MXSession] initializeCrypto: Successfully initialized crypto module");
-        success(crypto);
-        
-    } failure:^(NSError *error) {
-        
-        MXLogErrorDetails(@"[MXSession] initializeCrypto: Error initialized crypto module", error);
-        failure(error);
-    }];
+    // End-to-end encryption is not supported: crypto is never initialised
+    dispatch_async(dispatch_get_main_queue(), ^{
+        success(nil);
+    });
 }
 
 - (void)setRoomListDataManager:(id<MXRoomListDataManager>)roomListDataManager
@@ -921,6 +903,8 @@ typedef void (^MXOnResumeDone)(void);
         }];
         return;
     }
+
+    [MXLegacyCryptoCleanup deleteStoreIfPresentForUserId:matrixRestClient.credentials.userId];
     
     // Check update of the filter used for /sync requests
     if (![self.store.syncFilterId isEqualToString:syncFilterId])
@@ -969,14 +953,6 @@ typedef void (^MXOnResumeDone)(void);
 
             onServerSyncDone();
         }];
-
-        // Start crypto if enabled
-        [self startCrypto:^{
-            MXLogDebug(@"[MXSession] Crypto has been started");
-        }  failure:^(NSError *error) {
-            MXLogDebug(@"[MXSession] Crypto failed to start. Error: %@", error);
-            failure(error);
-        }];
     }
     else
     {
@@ -995,33 +971,19 @@ typedef void (^MXOnResumeDone)(void);
             // And store him as a common MXUser
             [self.store storeUser:self.myUser];
 
-            // Start crypto if enabled
-            [self startCrypto:^{
+            MXLogDebug(@"[MXSession] Do an initial /sync");
 
-                MXLogDebug(@"[MXSession] Do an initial /sync");
+            // Initial server sync
+            [self serverSyncWithServerTimeout:0 success:onServerSyncDone failure:^(NSError *error) {
 
-                // Initial server sync
-                [self serverSyncWithServerTimeout:0 success:onServerSyncDone failure:^(NSError *error) {
-
-                    MXLogErrorDetails(@"[MXSession] _startWithSyncFilterId: Failed", @{
-                        @"error": error ?: @"unknown"
-                    });
-                
-                    [self setState:MXSessionStateInitialSyncFailed];
-                    failure(error);
-
-                } clientTimeout:CLIENT_TIMEOUT_MS setPresence:self.preferredSyncPresenceString];
-
-            } failure:^(NSError *error) {
-
-                MXLogErrorDetails(@"[MXSession] Crypto failed to start", @{
+                MXLogErrorDetails(@"[MXSession] _startWithSyncFilterId: Failed", @{
                     @"error": error ?: @"unknown"
                 });
-                
+
                 [self setState:MXSessionStateInitialSyncFailed];
                 failure(error);
 
-            }];
+            } clientTimeout:CLIENT_TIMEOUT_MS setPresence:self.preferredSyncPresenceString];
 
         } failure:^(NSError *error) {
             
@@ -1360,25 +1322,7 @@ typedef void (^MXOnResumeDone)(void);
 - (MXHTTPOperation*)logout:(void (^)(void))success
                    failure:(void (^)(NSError *error))failure
 {
-    // Create an empty operation that will be mutated later
-    MXHTTPOperation *operation = [[MXHTTPOperation alloc] init];
-
-    // Clear crypto data
-    // For security and because it will be no more useful as we will get a new device id
-    // on the next log in
-    MXWeakify(self);
-    [self enableCrypto:NO success:^{
-        MXStrongifyAndReturnIfNil(self);
-
-        if (!operation.isCancelled)
-        {
-            MXHTTPOperation *operation2 = [self.matrixRestClient logout:success failure:failure];
-            [operation mutateTo:operation2];
-        }
-
-    } failure:nil];
-
-    return operation;
+    return [self.matrixRestClient logout:success failure:failure];
 }
 
 - (MXHTTPOperation*)deactivateAccountWithAuthParameters:(NSDictionary*)authParameters
@@ -2181,65 +2125,6 @@ typedef void (^MXOnResumeDone)(void);
     NSParameterAssert(!_callManager);
 
     _callManager = [[MXCallManager alloc] initWithMatrixSession:self andCallStack:callStack];
-}
-
-- (void)enableCrypto:(BOOL)enableCrypto success:(void (^)(void))success failure:(void (^)(NSError *))failure
-{
-    MXLogDebug(@"[MXSesion] enableCrypto: %@", @(enableCrypto));
-
-    if (enableCrypto && !_crypto)
-    {
-        MXWeakify(self);
-        [MXCryptoV2Factory.shared buildCryptoWithSession:self
-                                       migrationProgress:nil
-                                                 success:^(id<MXCrypto> crypto) {
-            
-            MXLogDebug(@"[MXSession] enableCrypto: Successfully initialized crypto module");
-            MXStrongifyAndReturnIfNil(self);
-            self->_crypto = crypto;
-            
-            if (self->_state == MXSessionStateRunning)
-            {
-                [self startCrypto:success failure:failure];
-            }
-            else
-            {
-                MXLogDebug(@"[MXSesion] enableCrypto: crypto module will be start later (MXSession.state: %@)", [MXTools readableSessionState:self->_state]);
-
-                if (success)
-                {
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        success();
-                    });
-                }
-            }
-            
-        } failure:^(NSError *error) {
-            MXLogErrorDetails(@"[MXSession] enableCrypto: Error initialized crypto module", error);
-            if (failure)
-            {
-                failure(error);
-            }
-        }];
-    }
-    else if (!enableCrypto && _crypto)
-    {
-        // Erase all crypto data of this user
-        [_crypto close:YES];
-        _crypto = nil;
-
-        if (success)
-        {
-            success();
-        }
-    }
-    else
-    {
-        if (success)
-        {
-            success();
-        }
-    }
 }
 
 - (void)setAntivirusServerURL:(NSString *)antivirusServerURL
@@ -4895,28 +4780,6 @@ typedef void (^MXOnResumeDone)(void);
 
 
 #pragma mark - Crypto
-
-/**
- If any, start the crypto module.
-
- @param success a block called in any case when the operation completes.
- @param failure a block object called when the operation fails.
- */
-- (void)startCrypto:(void (^)(void))success
-            failure:(void (^)(NSError *error))failure
-{
-    MXLogDebug(@"[MXSession] Start crypto");
-
-    if (_crypto)
-    {
-        [_crypto start:success failure:failure];
-    }
-    else
-    {
-        MXLogDebug(@"[MXSession] Start crypto -> No crypto");
-        success();
-    }
-}
 
 - (void)decryptEvents:(NSArray<MXEvent*> *)events
            inTimeline:(NSString*)timeline

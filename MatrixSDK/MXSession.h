@@ -776,19 +776,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
 - (void)enableVoIPWithCallStack:(id<MXCallStack>)callStack;
 
 /**
- Enable End-to-End encryption.
- 
- In case of enabling, the operation will complete when the session will be ready
- to make encrytion with other users devices
-
- @param enableCrypto NO stops crypto and erases crypto data.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
- */
-- (void)enableCrypto:(BOOL)enableCrypto success:(void (^)(void))success failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
-
-/**
  Get the versions of the specification supported by the server.
 
  @param success A block object called when the operation succeeds. It provides
