@@ -127,29 +127,30 @@ class MXBackgroundSyncServiceTests: XCTestCase {
     }
     
     // Nonimal test with room summary: Get the room summary from the background service
-    // - Alice and Bob are in an encrypted room
-    // - Bob stops their app
-    // - Alice sends a message
-    // - Alice changes the room name
-    // - Bob uses the MXBackgroundSyncService to fetch the event and the room summary
-    // -> The room name in the summary is the one set newly by Alice
+    // - Alice and Bob are in a room created by Bob
+    // - Alice stops their app
+    // - Bob sends a message
+    // - Bob changes the room name
+    // - Alice uses the MXBackgroundSyncService to fetch the event and the room summary
+    // -> The room name in the summary is the one set newly by Bob
     func testRoomSummary() {
-        let aliceStore = MXMemoryStore()
-        let bobStore = MXFileStore()
+        let aliceStore = MXFileStore()
+        let bobStore = MXMemoryStore()
         testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { (aliceSession, bobSession, roomId, expectation) in
             
-            guard let roomId = roomId, let room = aliceSession?.room(withRoomId: roomId) else {
+            // Bob created the room, so only Bob may rename it: Bob sends and renames, Alice uses the background service
+            guard let roomId = roomId, let room = bobSession?.room(withRoomId: roomId) else {
                 XCTFail("Cannot set up initial test conditions - error: room cannot be retrieved")
                 expectation?.fulfill()
                 return
             }
             
-            guard let bobCredentials = bobSession?.credentials else {
-                XCTFail("Cannot set up initial test conditions - error: Bob's credentials cannot be retrieved")
+            guard let aliceCredentials = aliceSession?.credentials else {
+                XCTFail("Cannot set up initial test conditions - error: Alice's credentials cannot be retrieved")
                 expectation?.fulfill()
                 return
             }
-            bobSession?.close()
+            aliceSession?.close()
             
             var localEcho: MXEvent?
             room.sendTextMessage(Constants.messageText, localEcho: &localEcho) { (response) in
@@ -166,7 +167,7 @@ class MXBackgroundSyncServiceTests: XCTestCase {
                     room.setName(newName) { (response) in
                         switch response {
                         case .success:
-                            self.bgSyncService = MXBackgroundSyncService(withCredentials: bobCredentials)
+                            self.bgSyncService = MXBackgroundSyncService(withCredentials: aliceCredentials)
                             
                             self.bgSyncService?.event(withEventId: eventId, inRoom: roomId) { (response) in
                                 switch response {
@@ -406,7 +407,7 @@ class MXBackgroundSyncServiceTests: XCTestCase {
     }
     
     // Test when MXSession and MXBackgroundSyncService are running in parallel
-    // - Alice and Bob are in an encrypted room
+    // - Alice and Bob are in a room
     // - Alice sends a message
     // - Bob uses the MXBackgroundSyncService to fetch it
     // - Alice sends a message. This make bob MXSession update its sync token
@@ -415,7 +416,7 @@ class MXBackgroundSyncServiceTests: XCTestCase {
     //    It must have reset its cache. syncResponseStore.prevBatch must not be the same
     func testWithMXSessionRunningInParallel() {
         
-        // - Alice and Bob are in an encrypted room
+        // - Alice and Bob are in a room
         let aliceStore = MXMemoryStore()
         let bobStore = MXFileStore()
         testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { (aliceSession, bobSession, roomId, expectation) in
@@ -480,14 +481,14 @@ class MXBackgroundSyncServiceTests: XCTestCase {
     }
     
     // MXBackgroundSyncService must be able to return an event already fetched by MXSession
-    // - Alice and Bob are in an encrypted room
+    // - Alice and Bob are in a room
     // - Alice sends a message
     // - Let Bob MXSession get it
     // - Bob uses the MXBackgroundSyncService to fetch it
     // -> MXBackgroundSyncService must return the event
     func testWithEventAlreadyFetchedByMXSession() {
         
-        // - Alice and Bob are in an encrypted room
+        // - Alice and Bob are in a room
         let aliceStore = MXMemoryStore()
         let bobStore = MXFileStore()
         testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { (aliceSession, bobSession, roomId, expectation) in
@@ -547,7 +548,490 @@ class MXBackgroundSyncServiceTests: XCTestCase {
         }
     }
 
+    // MXBackgroundSyncService must not affect file storage when event stream token is missing
+    // - Alice and Bob are in a room
+    // - Alice sends a message
+    // - Bob uses the MXBackgroundSyncService to fetch it
+    // -> MXBackgroundSyncService must fail without clearing Bob's file store
+    func testFileStoreEffect() {
+        createStoreScenario(messageCountChunks: [1]) { (aliceSession, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation) in
+
+            //  clear Bob's store
+            bobSession.store.deleteAllData()
+
+            //  store mock event to Bob's store
+            guard let mockEvent = MXEvent(fromJSON: [
+                "event_id": "mock_event_id",
+                "room_id": "mock_room_id",
+                "type": kMXEventTypeStringRoomMessage,
+                "content": [
+                    kMXMessageTypeKey: kMXMessageTypeText,
+                    kMXMessageBodyKey: "text"
+                ]
+            ]) else {
+                XCTFail("Failed to setup initial conditions")
+                expectation.fulfill()
+                return
+            }
+            bobSession.store.storeEvent(forRoom: mockEvent.roomId,
+                                        event: mockEvent,
+                                        direction: .forwards)
+
+            //  run bg sync service for a random event
+            bobBgSyncService.event(withEventId: "any", inRoom: mockEvent.roomId) { response in
+                switch response {
+                case .success:
+                    XCTFail("Should not success fetching the event")
+                case .failure:
+                    //  check that Bob's store still has the mock event
+                    XCTAssertNotNil(bobSession.store.event(withEventId:mockEvent.eventId,
+                                                           inRoom:mockEvent.roomId), "Bob's store must still have the mock event")
+                    expectation.fulfill()
+                }
+            }
+        }
+    }
+    
     // MARK: - Cache tests
+    
+    /// Create a test scenario with the background sync store filled with data.
+    /// - Parameters:
+    ///   - messageCountChunks: number of messages between each MXBackgroundService.event() call.
+    ///   - syncResponseCacheSizeLimit: value for MXBackgroundSyncService.syncResponseCacheSizeLimit.
+    ///   - completion: The completion block.
+    func createStoreScenario(messageCountChunks: [Int], syncResponseCacheSizeLimit: Int = 512 * 1024,
+                             completion: @escaping (_ aliceSession: MXSession, _ bobSession: MXSession, _ bobBgSyncService: MXBackgroundSyncService, _ roomId: String, _ eventIdsChunks: [[String]], _ expectation: XCTestExpectation) -> Void) {
+        // - Alice and Bob in a room
+        let aliceStore = MXMemoryStore()
+        let bobStore = MXFileStore()
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { (aliceSession, bobSession, roomId, expectation) in
+            guard let expectation = expectation else {
+                return
+            }
+
+            guard let roomId = roomId,
+                  let aliceSession = aliceSession, let room = aliceSession.room(withRoomId: roomId),
+                  let bobSession = bobSession, let bobCredentials = bobSession.credentials  else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // Pause sessions to avoid noise with /sync requests
+            aliceSession.pause()
+            bobSession.pause()
+            
+            self.bgSyncService = MXBackgroundSyncService(withCredentials: bobCredentials)
+            guard let bgSyncService = self.bgSyncService else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // - Limit size for every sync response cache in background service
+            bgSyncService.syncResponseCacheSizeLimit = syncResponseCacheSizeLimit
+            
+            // - Fill messageCountChunks.count times the background service store
+            self.fillStore(of: bgSyncService, room: room, messageCountChunks: messageCountChunks) { (response) in
+                guard let eventIdsChunks = response.value else {
+                    XCTFail("Cannot set up initial test conditions")
+                    expectation.fulfill()
+                    return
+                }
+                
+                completion(aliceSession, bobSession, bgSyncService, roomId, eventIdsChunks, expectation)
+            }
+        }
+    }
+    
+    // Test when several sync responses are merged in a single cached response.
+    //
+    // - Have Bob background service store filled with 3 continuous sync responses
+    // -> There must be a single cached sync response
+    // -> The cached response must know both events
+    // -> The store manager must know both events
+    // - Resume Bob session
+    // -> Both events should be in the session store
+    // -> Bob session must be able to fetch the first message
+    // -> The background service cache must be reset after session resume
+    func testStoreWithMergedCachedSyncResponse() {
+        // - Have Bob background service store filled with 3 continuous sync responses
+        self.createStoreScenario(messageCountChunks: [5, 2, 10]) { (_, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation) in
+            
+            guard let firstEventId = eventIdsChunks.first?.first,
+                  let lastEventId = eventIdsChunks.last?.last
+            else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            let syncResponseStore = MXSyncResponseFileStore(withCredentials: bobSession.credentials)
+            let syncResponseStoreManager = MXSyncResponseStoreManager(syncResponseStore: syncResponseStore)
+            
+            // -> There must be a single cached sync response
+            XCTAssertEqual(syncResponseStore.syncResponseIds.count, 1)
+            
+            guard let cachedSyncResponse = syncResponseStoreManager.firstSyncResponse() else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // -> The cached response must know both events
+            XCTAssertTrue(cachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            XCTAssertTrue(cachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            
+            // -> The store manager must know both events
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: firstEventId, inRoom: roomId))
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: lastEventId, inRoom: roomId))
+            XCTAssertNil(syncResponseStoreManager.event(withEventId: "ARandomEventId", inRoom: roomId))
+            
+            
+            // - Resume Bob session
+            bobSession.resume({
+                // -> Both events should be in the session store
+                // Note: In case of bug, the server will send a gappy sync in this room. The first event will not be available
+                XCTAssertNotNil(bobSession.store.event(withEventId: firstEventId, inRoom: roomId))
+                XCTAssertNotNil(bobSession.store.event(withEventId: lastEventId, inRoom: roomId))
+                
+                // -> Bob session must be able to fetch the first message
+                bobSession.event(withEventId: firstEventId, inRoom: roomId) { response in
+                    switch response {
+                    case .success(let event):
+                        XCTAssertEqual(event.eventId, firstEventId)
+
+                        // -> The background service cache must be reset after session resume
+                        XCTAssertEqual(syncResponseStore.syncResponseIds.count, 0)
+                        expectation.fulfill()
+                    case .failure(let error):
+                        XCTFail("The request should not fail - Error: \(String(describing: error))");
+                        expectation.fulfill()
+                    }
+                }
+            })
+        }
+    }
+
+    // Test when several sync responses are stored in several cached responses.
+    // Almost the same test as testStoreWithMergedCachedSyncResponse except that cache size is limited.
+    //
+    // - Have Bob background service store filled with 3 continuous sync responses but with a cache size limit
+    // -> There must be 3 cached sync responses
+    // -> The first cached response must know only the first event
+    // -> The last cached response must know only the last event
+    // -> The store manager must know both events
+    // - Resume Bob session
+    // -> Both events should be in the session store
+    // -> Bob session must be able to fetch the first message
+    // -> The background service cache must be reset after session resume
+    func testStoreWithLimitedCacheSize() {
+        // - Have Bob background service store filled with 3 continuous sync responses but with a cache size limit
+        self.createStoreScenario(messageCountChunks: [5, 2, 10], syncResponseCacheSizeLimit: 0) { (_, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation) in
+            
+            guard let firstEventId = eventIdsChunks.first?.first,
+                  let lastEventId = eventIdsChunks.last?.last
+            else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            let syncResponseStore = MXSyncResponseFileStore(withCredentials: bobSession.credentials)
+            let syncResponseStoreManager = MXSyncResponseStoreManager(syncResponseStore: syncResponseStore)
+
+            // -> There must be 3 cached sync responses
+            XCTAssertEqual(syncResponseStore.syncResponseIds.count, 3)
+                        
+            guard let firstCachedSyncResponse = syncResponseStoreManager.firstSyncResponse(),
+                  let lastCachedSyncResponse = syncResponseStoreManager.lastSyncResponse() else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // -> The first cached response must know only the first event
+            XCTAssertTrue(firstCachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            XCTAssertFalse(firstCachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            // -> The last cached response must know only the last event
+            XCTAssertTrue(lastCachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            XCTAssertFalse(lastCachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            
+            // -> The store manager must know both events
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: firstEventId, inRoom: roomId))
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: lastEventId, inRoom: roomId))
+            
+            
+            // - Resume Bob session
+            bobSession.resume({
+                // -> Both events should be in the session store
+                // Note: In case of bug, the server will send a gappy sync in this room. The first event will not be available
+                XCTAssertNotNil(bobSession.store.event(withEventId: firstEventId, inRoom: roomId))
+                XCTAssertNotNil(bobSession.store.event(withEventId: lastEventId, inRoom: roomId))
+                
+                // -> Bob session must be able to fetch the first message
+                bobSession.event(withEventId: firstEventId, inRoom: roomId) { response in
+                    switch response {
+                    case .success(let event):
+                        XCTAssertEqual(event.eventId, firstEventId)
+
+                        // -> The background service cache must be reset after session resume
+                        XCTAssertEqual(syncResponseStore.syncResponseIds.count, 0)
+                        expectation.fulfill()
+                    case .failure(let error):
+                        XCTFail("The request should not fail - Error: \(String(describing: error))");
+                        expectation.fulfill()
+                    }
+                }
+            })
+        }
+    }
+    
+    
+    // Test when gappy sync responses are merged in a single cached response.
+    //
+    // - Have Bob background service with 3 sync responses with limited timeline
+    // -> There must be a single cached sync response
+    // -> The cached response can only know the last event
+    // -> The store manager can only know the last event
+    // - Resume Bob session
+    // -> Only the last event should be in the session store
+    // -> Bob session must be able to fetch the first message
+    // -> The background service cache must be reset after session resume
+    func testStoreWithMergedGappyCachedSyncResponse() {
+        // - Have Bob background service with 3 sync responses with limited timeline
+        self.createStoreScenario(messageCountChunks: [5, Constants.numberOfMessagesForLimitedTest, 1]) { (_, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation) in
+            
+            guard let firstEventId = eventIdsChunks.first?.first,
+                  let lastEventId = eventIdsChunks.last?.last
+            else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            let syncResponseStore = MXSyncResponseFileStore(withCredentials: bobSession.credentials)
+            let syncResponseStoreManager = MXSyncResponseStoreManager(syncResponseStore: syncResponseStore)
+            
+            // -> There must be a single cached sync response
+            XCTAssertEqual(syncResponseStore.syncResponseIds.count, 1)
+            
+            guard let cachedSyncResponse = syncResponseStoreManager.firstSyncResponse() else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // -> The cached response can know only the last event
+            XCTAssertFalse(cachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            XCTAssertTrue(cachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            
+            // -> The store manager can only know the last event
+            XCTAssertNil(syncResponseStoreManager.event(withEventId: firstEventId, inRoom: roomId))
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: lastEventId, inRoom: roomId))
+            
+            
+            // - Resume Bob session
+            bobSession.resume({
+                // -> Only the last event should be in the session store
+                XCTAssertNil(bobSession.store.event(withEventId: firstEventId, inRoom: roomId))
+                XCTAssertNotNil(bobSession.store.event(withEventId: lastEventId, inRoom: roomId))
+                
+                // -> Bob session must be able to fetch the first message
+                bobSession.event(withEventId: firstEventId, inRoom: roomId) { response in
+                    switch response {
+                    case .success(let event):
+                        XCTAssertEqual(event.eventId, firstEventId)
+
+                        // -> The background service cache must be reset after session resume
+                        XCTAssertEqual(syncResponseStore.syncResponseIds.count, 0)
+                        expectation.fulfill()
+                    case .failure(let error):
+                        XCTFail("The request should not fail - Error: \(String(describing: error))");
+                        expectation.fulfill()
+                    }
+                }
+            })
+        }
+    }
+    
+    
+    // Test when gappy sync responses are stored in several cached responses.
+    // Almost the same test as testStoreWithMergedGappyCachedSyncResponse except that cache size is limited.
+    //
+    // - Have Bob background service cache filled with 2 gappy sync responses but with a cache size limit
+    // -> There must be 2 cached sync responses
+    // -> The first cached response must know only the first event
+    // -> The last cached response must know only the last event
+    // -> The store manager must know both events because of test conditions
+    // - Resume Bob session
+    // -> Only the last event should be in the session store
+    // -> Bob session must be able to fetch the first message
+    // -> The background service cache must be reset after session resume
+    func testStoreWithGappySyncAndLimitedCacheSize() {
+        // - Have Bob background service cache filled with 2 gappy sync responses but with a cache size limit
+        self.createStoreScenario(messageCountChunks: [5, Constants.numberOfMessagesForLimitedTest], syncResponseCacheSizeLimit: 0) { (_, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation) in
+            
+            guard let firstEventId = eventIdsChunks.first?.first,
+                  let lastEventId = eventIdsChunks.last?.last
+            else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            let syncResponseStore = MXSyncResponseFileStore(withCredentials: bobSession.credentials)
+            let syncResponseStoreManager = MXSyncResponseStoreManager(syncResponseStore: syncResponseStore)
+            
+            // -> There must be 2 cached sync responses
+            XCTAssertEqual(syncResponseStore.syncResponseIds.count, 2)
+            
+            guard let firstCachedSyncResponse = syncResponseStoreManager.firstSyncResponse(),
+                  let lastCachedSyncResponse = syncResponseStoreManager.lastSyncResponse() else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+            
+            // -> The first cached response must know only the first event
+            XCTAssertTrue(firstCachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            XCTAssertFalse(firstCachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            // -> The last cached response must know only the last event
+            XCTAssertTrue(lastCachedSyncResponse.syncResponse.jsonString().contains(lastEventId))
+            XCTAssertFalse(lastCachedSyncResponse.syncResponse.jsonString().contains(firstEventId))
+            
+            // -> The store manager must know both events because of test conditions
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: firstEventId, inRoom: roomId))
+            XCTAssertNotNil(syncResponseStoreManager.event(withEventId: lastEventId, inRoom: roomId))
+            
+            
+            // - Resume Bob session
+            bobSession.resume({
+                // -> Only the last event should be in the session store
+                XCTAssertNil(bobSession.store.event(withEventId: firstEventId, inRoom: roomId))
+                XCTAssertNotNil(bobSession.store.event(withEventId: lastEventId, inRoom: roomId))
+                
+                // -> Bob session must be able to fetch the first message
+                bobSession.event(withEventId: firstEventId, inRoom: roomId) { response in
+                    switch response {
+                    case .success(let event):
+                        XCTAssertEqual(event.eventId, firstEventId)
+
+                        // -> The background service cache must be reset after session resume
+                        XCTAssertEqual(syncResponseStore.syncResponseIds.count, 0)
+                        expectation.fulfill()
+                    case .failure(let error):
+                        XCTFail("The request should not fail - Error: \(String(describing: error))");
+                        expectation.fulfill()
+                    }
+                }
+            })
+        }
+    }
+
+    // Test sync response cache and timeline events with outdated and gappy sync responses.
+    //
+    // - Have Bob background service cache filled with a normal sync response
+    // -> Mark Bob's data outdated
+    // -> Have a gappy sync for Bob
+    // -> Have another gappy sync for Bob
+    // -> Mark Bob's data outdated again
+    // -> Bob's cached data must be there after an outdate
+    // -> Sync response cache should have only 10 timeline events (should discard old timeline events and only keep the last one)
+    // - Resume Bob session
+    // -> Room store must be flushed
+    // -> Room pagination token must be stored
+    // -> Room store must contain the last 10 events only
+    // - Make a backwards pagination in the room
+    // -> Timeline should fetch all events without a gap
+    // -> The background service cache must be reset after session resume
+    func testStoreWithGappyAndOutdatedSync() {
+        self.createStoreScenario(messageCountChunks: [1]) { aliceSession, bobSession, bobBgSyncService, roomId, eventIdsChunks, expectation in
+            guard let firstEventId = eventIdsChunks.first?.first,
+                let aliceRoom = aliceSession.room(withRoomId: roomId) else {
+                XCTFail("Cannot set up initial test conditions")
+                expectation.fulfill()
+                return
+            }
+
+            let syncResponseStore = MXSyncResponseFileStore(withCredentials: bobSession.credentials)
+            let syncResponseStoreManager = MXSyncResponseStoreManager(syncResponseStore: syncResponseStore)
+
+            syncResponseStoreManager.markDataOutdated()
+
+            self.fillStore(of: bobBgSyncService, room: aliceRoom, messageCount: Constants.numberOfMessagesForLimitedTest) { _ in
+                self.fillStore(of: bobBgSyncService, room: aliceRoom, messageCount: Constants.numberOfMessagesForLimitedTest) { _ in
+
+                    // -> There must be only 1 (merged) cached sync response
+                    XCTAssertEqual(syncResponseStore.syncResponseIds.count, 1)
+
+                    guard let firstCachedSyncResponse = syncResponseStoreManager.firstSyncResponse() else {
+                        XCTFail("Cannot set up initial test conditions")
+                        expectation.fulfill()
+                        return
+                    }
+
+                    let timelineOld = firstCachedSyncResponse.syncResponse.rooms!.join![roomId]!.timeline
+                    XCTAssertEqual(timelineOld.events.count, 10)
+                    XCTAssertTrue(timelineOld.limited)
+                    XCTAssertNotNil(timelineOld.prevBatch)
+
+                    syncResponseStoreManager.markDataOutdated()
+
+                    guard let outdatedCachedSyncResponseId = syncResponseStore.outdatedSyncResponseIds.last,
+                          let outdatedCachedSyncResponse = try? syncResponseStore.syncResponse(withId: outdatedCachedSyncResponseId) else {
+                        XCTFail("Cannot set up initial test conditions")
+                        expectation.fulfill()
+                        return
+                    }
+
+                    //  check that when outdated, data still in the cache
+                    let timelineNew = outdatedCachedSyncResponse.syncResponse.rooms!.join![roomId]!.timeline
+                    XCTAssertEqual(timelineNew.events.count, 10)
+                    XCTAssertTrue(timelineNew.limited)
+                    XCTAssertNotNil(timelineNew.prevBatch)
+
+                    var roomStoreFlushed = false
+
+                    NotificationCenter.default.addObserver(forName: .mxRoomDidFlushData, object: nil, queue: .main) { _ in
+                        roomStoreFlushed = true
+                    }
+
+                    bobSession.resume {
+                        XCTAssertTrue(roomStoreFlushed)
+                        XCTAssertEqual(timelineNew.prevBatch, bobSession.store!.paginationToken(ofRoom: roomId))
+                        XCTAssertEqual(bobSession.store!.messagesEnumerator(forRoom: roomId).remaining, 10)
+
+                        XCTAssertEqual(syncResponseStore.syncResponseIds.count, 0)
+                        XCTAssertEqual(syncResponseStore.outdatedSyncResponseIds.count, 0)
+
+                        guard let bobRoom = bobSession.room(withRoomId: roomId) else {
+                            XCTFail("Cannot set up initial test conditions")
+                            expectation.fulfill()
+                            return
+                        }
+
+                        bobRoom.liveTimeline { timeline in
+                            timeline?.resetPagination()
+
+                            var eventsListened: [MXEvent] = []
+
+                            _ = timeline?.listenToEvents { event, direction, roomState in
+                                eventsListened.append(event)
+                            }
+                            let numberOfEvents = 2*Constants.numberOfMessagesForLimitedTest + 1
+                            timeline?.paginate(UInt(numberOfEvents), direction: .backwards, onlyFromStore: false, completion: { response in
+                                //  check all events fetched
+                                XCTAssertEqual(eventsListened.count, numberOfEvents)
+                                XCTAssertTrue(eventsListened.contains(where: { $0.eventId == firstEventId }))
+                                expectation.fulfill()
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
     
     // Check that the cached account data correctly updates
     //

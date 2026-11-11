@@ -40,6 +40,7 @@
         "MXAutoDiscoveryTests\/testAutoDiscoverySuccessful",
         "MXAutoDiscoveryTests\/testAutoDiscoverySuccessfulWithNoContentType",
         "MXBackgroundSyncServiceTests",
+        "MXBackgroundSyncServiceTests\/testStoreWithGappyAndOutdatedSync()",
         "MXBackgroundTaskUnitTests",
         "MXBeaconInfoUnitTests",
         "MXCredentialsUnitTests",

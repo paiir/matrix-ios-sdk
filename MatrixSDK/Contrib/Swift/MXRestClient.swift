@@ -1469,8 +1469,7 @@ public extension MXRestClient {
     /**
      Add a 3PID to your homeserver account.
 
-     This API does not use an identity server, as the homeserver is expected to
-     handle 3PID ownership validation.
+     The homeserver handles 3PID ownership validation.
 
      You can check whether a homeserver supports this API via
      `doesServerSupportSeparateAddAndBind`.
