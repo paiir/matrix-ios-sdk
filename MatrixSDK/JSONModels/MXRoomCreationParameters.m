@@ -71,22 +71,6 @@
     {
         dictionary[@"invite"] = _inviteArray;
     }
-    if (_invite3PIDArray)
-    {
-        NSMutableArray *invite3PIDArray2 = [NSMutableArray arrayWithCapacity:_invite3PIDArray.count];
-        for (MXInvite3PID *invite3PID in _invite3PIDArray)
-        {
-            if (invite3PID.dictionary)
-            {
-                [invite3PIDArray2 addObject:invite3PID.dictionary];
-            }
-        }
-
-        if (invite3PIDArray2.count)
-        {
-            dictionary[@"invite_3pid"] = invite3PIDArray2;
-        }
-    }
     if (_preset)
     {
         dictionary[@"preset"] = _preset;
@@ -167,13 +151,6 @@
     roomCreationParameters.preset = kMXRoomPresetTrustedPrivateChat;
 
     return roomCreationParameters;
-}
-
-+ (NSDictionary *)initialStateEventForEncryptionWithAlgorithm:(NSString *)algorithm
-{
-    // Do not break the API for the moment
-    MXRoomInitialStateEventBuilder *stateEventBuilder = [MXRoomInitialStateEventBuilder new];
-    return [stateEventBuilder buildAlgorithmEventWithAlgorithm:algorithm];
 }
 
 + (NSDictionary *)creationContentForVirtualRoomWithNativeRoomId:(NSString *)roomId

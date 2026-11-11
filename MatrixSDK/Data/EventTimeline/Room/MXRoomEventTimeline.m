@@ -225,24 +225,22 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
         [events addObjectsFromArray:eventContext.eventsBefore];
         [events addObjectsFromArray:eventContext.eventsAfter];
 
-        [self decryptEvents:events onComplete:^{
-            [self addEvent:eventContext.event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:NO];
-            
-            for (MXEvent *event in eventContext.eventsBefore)
-            {
-                [self addEvent:event direction:MXTimelineDirectionBackwards fromStore:NO isRoomInitialSync:NO];
-            }
-            
-            for (MXEvent *event in eventContext.eventsAfter)
-            {
-                [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:NO];
-            }
-            
-            [self->store storePaginationTokenOfRoom:self->room.roomId andToken:eventContext.start];
-            self->forwardsPaginationToken = eventContext.end;
-            
-            success();
-        }];
+        [self addEvent:eventContext.event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:NO];
+        
+        for (MXEvent *event in eventContext.eventsBefore)
+        {
+            [self addEvent:event direction:MXTimelineDirectionBackwards fromStore:NO isRoomInitialSync:NO];
+        }
+        
+        for (MXEvent *event in eventContext.eventsAfter)
+        {
+            [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:NO];
+        }
+        
+        [self->store storePaginationTokenOfRoom:self->room.roomId andToken:eventContext.start];
+        self->forwardsPaginationToken = eventContext.end;
+        
+        success();
 
     } failure:failure];
 }
@@ -259,12 +257,10 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
         // Handle events from the most recent
         //?
         
-        [self decryptEvents:eventsFromStore onComplete:^{
-            
-            MXLogDebug(@"[MXRoomEventTimeline] paginateFromStore %tu messages in %@ (%tu are retrieved from the store)", numItems, self.state.roomId, eventsFromStore.count);
+        
+        MXLogDebug(@"[MXRoomEventTimeline] paginateFromStore %tu messages in %@ (%tu are retrieved from the store)", numItems, self.state.roomId, eventsFromStore.count);
 
-            onComplete(eventsFromStore);
-        }];
+        onComplete(eventsFromStore);
     }
     else
     {
@@ -454,102 +450,64 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
     // Note: We consider it is not required to clone the existing room state here, because no notification is posted for these events.
     [self handleStateEvents:roomSync.state.events direction:MXTimelineDirectionForwards];
     
-    // On an initial sync, this is useless to decrypt all events. It takes CPU time which delays the processing completion.
-    // But we need to decrypt enough events to compute notifications correctly.
-    // So decrypt only events that have not been read yet.
-    uint64_t timestamp = 0;
-    if (isRoomInitialSync && !_initialEventId)
+    // Handle now timeline.events, the room state is updated during this step too (Note: timeline events are in chronological order)
+    if (isRoomInitialSync)
     {
-        NSDictionary<NSString *, MXReceiptData *> *lastUserReadReceiptList = [store getReceiptsInRoom:_state.roomId forUserId:room.mxSession.myUserId];
-        for (MXReceiptData *lastUserReadReceipt in [lastUserReadReceiptList allValues])
+        for (MXEvent *event in roomSync.timeline.events)
         {
-            if (lastUserReadReceipt)
-            {
-                timestamp = lastUserReadReceipt.ts;
-                
-                //  find the last encrypted event in the events
-                __block MXEvent *lastEncryptedEvent = nil;
-                [roomSync.timeline.events enumerateObjectsWithOptions:NSEnumerationReverse
-                                                           usingBlock:^(MXEvent * _Nonnull event, NSUInteger idx, BOOL * _Nonnull stop) {
-                    if ([event.type isEqualToString:kMXEventTypeStringRoomEncrypted])
-                    {
-                        *stop = YES;
-                        lastEncryptedEvent = event;
-                    }
-                }];
-                
-                if (timestamp > lastEncryptedEvent.originServerTs)
-                {
-                    //  we should at least decrypt the last encrypted event for the rooms whose read markers passed the last encrypted event
-                    timestamp = lastEncryptedEvent.originServerTs;
-                }
-            }
+            // Add the event to the end of the timeline
+            [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:isRoomInitialSync];
+        }
+        
+        // Check whether we got all history from the home server
+        if (!roomSync.timeline.limited)
+        {
+            [self->store storeHasReachedHomeServerPaginationEndForRoom:self.state.roomId andValue:YES];
+        }
+    }
+    else
+    {
+        // Check whether some events have not been received from server.
+        if (roomSync.timeline.limited)
+        {
+            // Flush the existing messages for this room by keeping state events.
+            [self->store deleteAllMessagesInRoom:self.state.roomId];
+        }
+        
+        for (MXEvent *event in roomSync.timeline.events)
+        {
+            // Add the event to the end of the timeline
+            [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:isRoomInitialSync];
         }
     }
     
-    MXWeakify(self);
-    [self decryptEvents:roomSync.timeline.events ifNewerThanTimestamp:timestamp onComplete:^{
-        MXStrongifyAndReturnIfNil(self);
-        
-        // Handle now timeline.events, the room state is updated during this step too (Note: timeline events are in chronological order)
-        if (isRoomInitialSync)
-        {
-            for (MXEvent *event in roomSync.timeline.events)
-            {
-                // Add the event to the end of the timeline
-                [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:isRoomInitialSync];
-            }
+    // In case of limited timeline, update token where to start back pagination
+    if (roomSync.timeline.limited)
+    {
+        [self->store storePaginationTokenOfRoom:self.state.roomId andToken:roomSync.timeline.prevBatch];
+    }
+    
+    // Finalize initial sync
+    if (isRoomInitialSync)
+    {
+        // Notify that room has been sync'ed
+        // Delay it so that MXRoom.summary is computed before sending it
+        dispatch_async(dispatch_get_main_queue(), ^{
             
-            // Check whether we got all history from the home server
-            if (!roomSync.timeline.limited)
-            {
-                [self->store storeHasReachedHomeServerPaginationEndForRoom:self.state.roomId andValue:YES];
-            }
-        }
-        else
-        {
-            // Check whether some events have not been received from server.
-            if (roomSync.timeline.limited)
-            {
-                // Flush the existing messages for this room by keeping state events.
-                [self->store deleteAllMessagesInRoom:self.state.roomId];
-            }
-            
-            for (MXEvent *event in roomSync.timeline.events)
-            {
-                // Add the event to the end of the timeline
-                [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:isRoomInitialSync];
-            }
-        }
-        
-        // In case of limited timeline, update token where to start back pagination
-        if (roomSync.timeline.limited)
-        {
-            [self->store storePaginationTokenOfRoom:self.state.roomId andToken:roomSync.timeline.prevBatch];
-        }
-        
-        // Finalize initial sync
-        if (isRoomInitialSync)
-        {
-            // Notify that room has been sync'ed
-            // Delay it so that MXRoom.summary is computed before sending it
-            dispatch_async(dispatch_get_main_queue(), ^{
-                
-                [[NSNotificationCenter defaultCenter] postNotificationName:kMXRoomInitialSyncNotification
-                                                                    object:self->room
-                                                                  userInfo:nil];
-            });
-        }
-        else if (roomSync.timeline.limited)
-        {
-            // The room has been resync with a limited timeline - Post notification
-            [[NSNotificationCenter defaultCenter] postNotificationName:kMXRoomDidFlushDataNotification
+            [[NSNotificationCenter defaultCenter] postNotificationName:kMXRoomInitialSyncNotification
                                                                 object:self->room
                                                               userInfo:nil];
-        }
-        
-        onComplete();
-    }];
+        });
+    }
+    else if (roomSync.timeline.limited)
+    {
+        // The room has been resync with a limited timeline - Post notification
+        [[NSNotificationCenter defaultCenter] postNotificationName:kMXRoomDidFlushDataNotification
+                                                            object:self->room
+                                                          userInfo:nil];
+    }
+    
+    onComplete();
 }
 
 - (void)handleInvitedRoomSync:(MXInvitedRoomSync *)invitedRoomSync onComplete:(void (^)(void))onComplete
@@ -563,21 +521,19 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
     
     NSArray<MXEvent*> *events = invitedRoomSync.inviteState.events;
     [self fixRoomIdInEvents:events];
-    [self decryptEvents:events onComplete:^{
-        // Handle the state events forwardly (the room state will be updated, and the listeners (if any) will be notified).
-        for (MXEvent *event in events)
+    // Handle the state events forwardly (the room state will be updated, and the listeners (if any) will be notified).
+    for (MXEvent *event in events)
+    {
+        // Add a fake event id if none in order to be able to store the event
+        if (!event.eventId)
         {
-            // Add a fake event id if none in order to be able to store the event
-            if (!event.eventId)
-            {
-                event.eventId = [NSString stringWithFormat:@"%@%@", kMXRoomInviteStateEventIdPrefix, [[NSProcessInfo processInfo] globallyUniqueString]];
-            }
-            
-            [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:YES];
+            event.eventId = [NSString stringWithFormat:@"%@%@", kMXRoomInviteStateEventIdPrefix, [[NSProcessInfo processInfo] globallyUniqueString]];
         }
         
-        onComplete();
-    }];
+        [self addEvent:event direction:MXTimelineDirectionForwards fromStore:NO isRoomInitialSync:YES];
+    }
+    
+    onComplete();
 }
 
 - (void)handleLazyLoadedStateEvents:(NSArray<MXEvent *> *)stateEvents
@@ -629,35 +585,31 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
         [self handleStateEvents:paginatedResponse.state  direction:direction];
     }
     
-    MXWeakify(self);
-    [self decryptEvents:paginatedResponse.chunk onComplete:^{
-        MXStrongifyAndReturnIfNil(self);
-        
-        // Process received events
-        for (MXEvent *event in paginatedResponse.chunk)
-        {
-            // Make sure we have not processed this event yet
-            [self addEvent:event direction:direction fromStore:NO isRoomInitialSync:NO];
-        }
-        
-        // And update pagination tokens
-        if (direction == MXTimelineDirectionBackwards)
-        {
-            [self->store storePaginationTokenOfRoom:self.state.roomId andToken:paginatedResponse.end];
-        }
-        else
-        {
-            self->forwardsPaginationToken = paginatedResponse.end;
-        }
-        
-        // Commit store changes
-        if ([self->store respondsToSelector:@selector(commit)])
-        {
-            [self->store commit];
-        }
-        
-        onComplete();
-    }];
+    
+    // Process received events
+    for (MXEvent *event in paginatedResponse.chunk)
+    {
+        // Make sure we have not processed this event yet
+        [self addEvent:event direction:direction fromStore:NO isRoomInitialSync:NO];
+    }
+    
+    // And update pagination tokens
+    if (direction == MXTimelineDirectionBackwards)
+    {
+        [self->store storePaginationTokenOfRoom:self.state.roomId andToken:paginatedResponse.end];
+    }
+    else
+    {
+        self->forwardsPaginationToken = paginatedResponse.end;
+    }
+    
+    // Commit store changes
+    if ([self->store respondsToSelector:@selector(commit)])
+    {
+        [self->store commit];
+    }
+    
+    onComplete();
 }
 
 
@@ -963,43 +915,6 @@ NSString *const kMXRoomInviteStateEventIdPrefix = @"invite-";
         event.roomId = _state.roomId;
     }
 }
-
-- (void)decryptEvents:(NSArray<MXEvent*>*)events onComplete:(void (^)(void))onComplete
-{
-    [self decryptEvents:events ifNewerThanTimestamp:0 onComplete:onComplete];
-}
-
-- (void)decryptEvents:(NSArray<MXEvent*>*)events ifNewerThanTimestamp:(uint64_t)timestamp onComplete:(void (^)(void))onComplete
-{
-    NSMutableArray<MXEvent*> *eventsToDecrypt = [NSMutableArray arrayWithCapacity:(NSUInteger)events.count];
-    
-    // The state event providing the encrytion algorithm can be part of the timeline.
-    // Extract if before starting decrypting.
-    for (MXEvent *event in events)
-    {
-        if (event.eventType == MXEventTypeRoomEncryption)
-        {
-            [_state handleStateEvents:@[event]];
-        }
-        
-        if (event.eventType == MXEventTypeRoomEncrypted
-            && event.originServerTs >= timestamp)
-        {
-            [eventsToDecrypt addObject:event];
-        }
-    }
-    
-    if (eventsToDecrypt.count == 0)
-    {
-        onComplete();
-        return;
-    }
-    
-    [room.mxSession decryptEvents:eventsToDecrypt inTimeline:_timelineId onComplete:^(NSArray<MXEvent *> *failedEvents) {
-        onComplete();
-    }];
-}
-
 
 #pragma mark - NSCopying
 

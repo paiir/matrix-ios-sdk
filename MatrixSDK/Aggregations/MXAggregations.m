@@ -133,18 +133,16 @@
 }
 
 - (MXHTTPOperation*)replaceEventsForEvent:(NSString*)eventId
-                              isEncrypted:(BOOL)isEncrypted
                                    inRoom:(NSString*)roomId
                                      from:(nullable NSString*)from
                                     limit:(NSInteger)limit
                                   success:(void (^)(MXAggregationPaginatedResponse *paginatedResponse))success
                                   failure:(void (^)(NSError *error))failure
 {
-    NSString *eventType = isEncrypted ? kMXEventTypeStringRoomEncrypted : kMXEventTypeStringRoomMessage;
     return [self.mxSession.matrixRestClient relationsForEvent:eventId
                                                        inRoom:roomId
                                                  relationType:MXEventRelationTypeReplace
-                                                    eventType:eventType
+                                                    eventType:kMXEventTypeStringRoomMessage
                                                          from:from
                                                     direction:MXTimelineDirectionBackwards
                                                         limit:limit
@@ -161,41 +159,6 @@
 {
     MXHTTPOperation* operation;
     
-    void (^processPaginatedResponse)(MXAggregationPaginatedResponse *paginatedResponse) = ^(MXAggregationPaginatedResponse *paginatedResponse) {
-        // Decrypt events if required
-        NSArray<MXEvent *> *allEvents;
-        if (paginatedResponse.originalEvent)
-        {
-            if (paginatedResponse.chunk)
-            {
-                allEvents = [paginatedResponse.chunk arrayByAddingObject:paginatedResponse.originalEvent];
-            }
-            else
-            {
-                allEvents = @[paginatedResponse.originalEvent];
-            }
-        }
-        
-        NSMutableArray *eventsToDecrypt = [NSMutableArray array];
-        for (MXEvent *event in allEvents)
-        {
-            if (event.isEncrypted && !event.clearEvent)
-            {
-                [eventsToDecrypt addObject:event];
-            }
-        }
-        
-        if (eventsToDecrypt.count)
-        {
-            [self.mxSession decryptEvents:eventsToDecrypt inTimeline:nil onComplete:^(NSArray<MXEvent *> *failedEvents) {
-                success(paginatedResponse);
-            }];
-        }
-        else
-        {
-            success(paginatedResponse);
-        }
-    };
     
     MXEvent *event = [self.mxSession.store eventWithEventId:eventId inRoom:roomId];
     
@@ -209,7 +172,7 @@
                                                              direction:MXTimelineDirectionBackwards
                                                                  limit:limit
                                                                success:^(MXAggregationPaginatedResponse *paginatedResponse) {
-            processPaginatedResponse(paginatedResponse);
+            success(paginatedResponse);
         } failure:failure];
     }
     else
@@ -219,7 +182,7 @@
         MXAggregationPaginatedResponse *paginatedResponse = [[MXAggregationPaginatedResponse alloc] initWithOriginalEvent:event
                                                                                                                     chunk:referenceEvents
                                                                                                                 nextBatch:nil];
-        processPaginatedResponse(paginatedResponse);
+        success(paginatedResponse);
     }
 
     return operation;

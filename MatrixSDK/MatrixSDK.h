@@ -60,32 +60,7 @@ FOUNDATION_EXPORT NSString *MatrixSDKVersion;
 
 #import "MXCallStack.h"
 
-#import "MXCrypto.h"
-#import "MXMegolmExportEncryption.h"
-#import "MXEncryptedContentFile.h"
-#import "MXEncryptedContentKey.h"
-#import "MXKeyVerificationStart.h"
-#import "MXKeyVerificationAccept.h"
-#import "MXKeyVerificationCancel.h"
-#import "MXKeyVerificationDone.h"
-#import "MXKeyVerificationKey.h"
-#import "MXKeyVerificationMac.h"
-#import "MXKeyVerificationRequestByDMJSONModel.h"
-#import "MXSASKeyVerificationStart.h"
-#import "MXQRCodeKeyVerificationStart.h"
-#import "MXCurve25519BackupAuthData.h"
-#import "MXAes256BackupAuthData.h"
-#import "MXKeyBackupPassword.h"
-
 #import "MXAes.h"
-
-#import "MXQRCodeDataCodable.h"
-#import "MXQRCodeDataBuilder.h"
-#import "MXQRCodeDataCoder.h"
-#import "MXQRCodeData.h"
-#import "MXVerifyingAnotherUserQRCodeData.h"
-#import "MXSelfVerifyingMasterKeyTrustedQRCodeData.h"
-#import "MXSelfVerifyingMasterKeyNotTrustedQRCodeData.h"
 
 #import "MXBugReportRestClient.h"
 
@@ -148,27 +123,14 @@ FOUNDATION_EXPORT NSString *MatrixSDKVersion;
 #import "MXUIKitBackgroundModeHandler.h"
 #import "MXRoomAccountDataUpdater.h"
 #import "MXPushGatewayRestClient.h"
-#import "MXEncryptedAttachments.h"
 #import "MXLoginSSOIdentityProviderBrand.h"
-#import "MXDecryptionResult.h"
 
 //  Bridging to Swift
-#import "MXCryptoConstants.h"
-#import "MXEventDecryptionResult.h"
 #import "MXPushRuleEventMatchConditionChecker.h"
 #import "MXPushRuleDisplayNameCondtionChecker.h"
 #import "MXPushRuleRoomMemberCountConditionChecker.h"
 #import "MXPushRuleSenderNotificationPermissionConditionChecker.h"
 #import "MXCachedSyncResponse.h"
-#import "MXSharedHistoryKeyService.h"
-#import "MXRoomKeyEventContent.h"
-#import "MXForwardedRoomKeyEventContent.h"
-#import "MXKeyBackupEngine.h"
-#import "MXCryptoTools.h"
-#import "MXRecoveryKey.h"
-#import "MXSecretShareSend.h"
-#import "MXCryptoSecretStore.h"
-#import "MXCryptoVersion.h"
 
 //  Sync response models
 #import "MXSyncResponse.h"

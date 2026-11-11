@@ -22,7 +22,7 @@ public enum MXBackgroundSyncServiceError: Error {
     case unknownAlgorithm
 }
 
-/// This class can be used to sync in background, keeping the user offline. It does not initiate MXSession or MXCrypto instances.
+/// This class can be used to sync in background, keeping the user offline. It does not initiate MXSession instances.
 /// Sync results are written to a MXSyncResponseFileStore.
 @objcMembers public class MXBackgroundSyncService: NSObject {
     
@@ -245,10 +245,9 @@ public enum MXBackgroundSyncServiceError: Error {
             updateBackgroundServiceStoresIfNeeded()
         }
         
-        /// Inline function to handle encryption for event, either from cache or from the backend
-        /// - Parameter event: The event to be handled
-        func handleEncryption(forEvent event: MXEvent) {
-            //  end-to-end encryption is not supported: an encrypted event is returned without decrypting it
+        /// Inline function to return the event, either from cache or from the backend
+        /// - Parameter event: The event to be returned
+        func complete(withEvent event: MXEvent) {
             Queues.dispatchQueue.async {
                 completion(.success(event))
             }
@@ -257,7 +256,7 @@ public enum MXBackgroundSyncServiceError: Error {
         //  check if we've fetched the event before
         if let cachedEvent = self.cachedEvents[eventId] {
             //  use cached event
-            handleEncryption(forEvent: cachedEvent)
+            complete(withEvent: cachedEvent)
         } else {
             //  do not call the /event api and just check if the event exists in the store
             let event = syncResponseStoreManager.event(withEventId: eventId, inRoom: roomId)
@@ -271,8 +270,7 @@ public enum MXBackgroundSyncServiceError: Error {
                 //  cache this event
                 self.cachedEvents[eventId] = event
                 
-                //  handle encryption for this event
-                handleEncryption(forEvent: event)
+                complete(withEvent: event)
             } else if allowSync {
                 MXLog.debug("[MXBackgroundSyncService] fetchEvent: We don't have the event in stores. Launch a background sync to fetch it.")
                 self.launchBackgroundSync(forEventId: eventId, roomId: roomId, completion: completion)
@@ -294,8 +292,7 @@ public enum MXBackgroundSyncServiceError: Error {
                             //  cache this event
                             self.cachedEvents[eventId] = event
                             
-                            //  handle encryption for this event
-                            handleEncryption(forEvent: event)
+                            complete(withEvent: event)
                             
                         case .failure(let error):
                             MXLog.debug("[MXBackgroundSyncService] fetchEvent: Failed to fetch event \(eventId)")

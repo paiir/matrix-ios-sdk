@@ -19,7 +19,6 @@
 #import "MXEnumConstants.h"
 #import "MXMembershipTransitionState.h"
 #import "MXRoomMembersCount.h"
-#import "MXUsersTrustLevelSummary.h"
 #import "MXRoomSummaryDataTypes.h"
 #import "MXRoomSummarySentStatus.h"
 #import "MXRoomType.h"
@@ -87,13 +86,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// The last message of the room summary.
 @property (nonatomic, readonly) MXRoomLastMessage * _Nullable lastMessage;
-
-/// Indicate whether encryption is enabled for this room.
-@property (nonatomic, readonly) BOOL isEncrypted;
-
-/// If the room is E2E encrypted, indicate global trust in other users and devices in the room.
-/// Nil if not yet computed or if cross-signing is not set up on the account or not trusted by this device.
-@property (nonatomic, readonly) MXUsersTrustLevelSummary * _Nullable trust;
 
 /// The number of unread events wrote in the store which have their type listed in the MXSession.unreadEventType.
 /// The returned count is relative to the local storage. The actual unread messages

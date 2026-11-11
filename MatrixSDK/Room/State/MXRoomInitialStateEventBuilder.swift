@@ -66,15 +66,6 @@ public class MXRoomInitialStateEventBuilder: NSObject {
         return event.jsonDictionary
     }
     
-    /// Build algorithm access state event
-    /// - Parameter algorithm: The encryption algorithm
-    /// - Returns: State event dictionary
-    public func buildAlgorithmEvent(withAlgorithm algorithm: String) -> [String: Any] {
-        let event = InitialStateEvent(type: MXEventType.roomEncryption.identifier,
-                                      content: ["algorithm": algorithm])
-        return event.jsonDictionary
-    }
-    
     /// Build join rule state event
     /// - Parameter joinRule: The type of join rule
     /// - Parameter allowedParentsList: list of allowed parent IDs (used for `restricted` join rule)

@@ -31,7 +31,6 @@
 #import "MXMemoryStore.h"
 #import "MXFileStore.h"
 
-#import "MXDecryptionResult.h"
 
 #import "MXAccountData.h"
 #import "MXSDKOptions.h"
@@ -55,14 +54,12 @@ NSString *const kMXSessionWillLeaveRoomNotification = @"kMXSessionWillLeaveRoomN
 NSString *const kMXSessionDidLeaveRoomNotification = @"kMXSessionDidLeaveRoomNotification";
 NSString *const kMXSessionDidSyncNotification = @"kMXSessionDidSyncNotification";
 NSString *const kMXSessionInvitedRoomsDidChangeNotification = @"kMXSessionInvitedRoomsDidChangeNotification";
-NSString *const kMXSessionOnToDeviceEventNotification = @"kMXSessionOnToDeviceEventNotification";
 NSString *const kMXSessionIgnoredUsersDidChangeNotification = @"kMXSessionIgnoredUsersDidChangeNotification";
 NSString *const kMXSessionDirectRoomsDidChangeNotification = @"kMXSessionDirectRoomsDidChangeNotification";
 NSString *const kMXSessionVirtualRoomsDidChangeNotification = @"kMXSessionVirtualRoomsDidChangeNotification";
 NSString *const kMXSessionAccountDataDidChangeNotification = @"kMXSessionAccountDataDidChangeNotification";
 NSString *const kMXSessionAccountDataDidChangeBreadcrumbsNotification = @"kMXSessionAccountDataDidChangeBreadcrumbsNotification";
 NSString *const kMXSessionDidCorruptDataNotification = @"kMXSessionDidCorruptDataNotification";
-NSString *const kMXSessionCryptoDidCorruptDataNotification = @"kMXSessionCryptoDidCorruptDataNotification";
 NSString *const kMXSessionNewGroupInviteNotification = @"kMXSessionNewGroupInviteNotification";
 NSString *const kMXSessionDidJoinGroupNotification = @"kMXSessionDidJoinGroupNotification";
 NSString *const kMXSessionDidLeaveGroupNotification = @"kMXSessionDidLeaveGroupNotification";
@@ -311,8 +308,6 @@ typedef void (^MXOnResumeDone)(void);
         
         _startupProgress = [[MXSessionStartupProgress alloc] init];
 
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDidDecryptEvent:) name:kMXEventDidDecryptNotification object:nil];
-
         [self setState:MXSessionStateInitialised];
     }
     return self;
@@ -390,134 +385,112 @@ typedef void (^MXOnResumeDone)(void);
 
         self.storeService.aggregations = [[MXAggregations alloc] initWithMatrixSession:self];
 
-        // Check if the user has enabled crypto
-        MXWeakify(self);
-        [self initializeCryptoWithProgress:^(double progress) {
-            [self.startupProgress updateProgressForStage:MXSessionStartupStageStoreMigration progress:progress];
+        // Can we start on data from the MXStore?
+        if (self.store.isPermanent && self.isEventStreamInitialised)
+        {
+            // Mount data from the permanent store
+            MXLogDebug(@"[MXSession] Loading room state events to build MXRoom objects...");
+
+            // Create myUser from the store
+            MXUser *myUser = [self.store userWithUserId:self->matrixRestClient.credentials.userId];
             
-        } success:^(id<MXCrypto> crypto) {
-            MXStrongifyAndReturnIfNil(self);
-            
-            self->_crypto = crypto;
-
-            // Sanity check: The session may be closed before the end of this operation.
-            if (!self->matrixRestClient)
+            // My user is a MXMyUser object
+            if ([myUser isKindOfClass:[MXMyUser class]])
             {
-                return;
-            }
-
-            // Can we start on data from the MXStore?
-            if (self.store.isPermanent && self.isEventStreamInitialised)
-            {
-                // Mount data from the permanent store
-                MXLogDebug(@"[MXSession] Loading room state events to build MXRoom objects...");
-
-                // Create myUser from the store
-                MXUser *myUser = [self.store userWithUserId:self->matrixRestClient.credentials.userId];
-                
-                // My user is a MXMyUser object
-                if ([myUser isKindOfClass:[MXMyUser class]])
-                {
-                    self->_myUser = (MXMyUser *)myUser;
-                }
-                else
-                {
-                    self->_myUser = [[MXMyUser alloc] initWithUserId:myUser.userId andDisplayname:myUser.displayname andAvatarUrl:myUser.avatarUrl];
-                }
-                
-                self->_myUser.mxSession = self;
-                
-                // Load user account data
-                [self handleAccountData:self.store.userAccountData];
-
-                // Load MXRoomSummaries from the store
-                NSDate *startDate2 = [NSDate date];
-
-                dispatch_group_t dispatchGroupRooms = dispatch_group_create();
-                NSUInteger numberOfSummaries = self.store.roomSummaryStore.countOfRooms;
-                taskProfile.units = numberOfSummaries;
-                NSArray<NSString *> *roomIDs = self.store.roomIds;
-                BOOL fixSummariesLastMessages = NO;
-                if (numberOfSummaries < roomIDs.count)
-                {
-                    MXLogWarning(@"[MXFileStore] Detected missing rooms, expected: %tu, got: %tu", roomIDs.count, numberOfSummaries);
-
-                    fixSummariesLastMessages = YES;
-                    //  remove all room summaries
-                    [self.store.roomSummaryStore removeAllSummaries];
-
-                    //  recreate room summaries
-                    for (NSString *roomID in roomIDs)
-                    {
-                        dispatch_group_enter(dispatchGroupRooms);
-
-                        [MXRoomState loadRoomStateFromStore:self.store
-                                                 withRoomId:roomID
-                                              matrixSession:self
-                                                 onComplete:^(MXRoomState *roomState) {
-                            MXRoomSummary *summary = [self getOrCreateRoomSummary:roomID];
-                            [self.roomSummaryUpdateDelegate session:self
-                                                  updateRoomSummary:summary
-                                                    withStateEvents:roomState.stateEvents
-                                                          roomState:roomState];
-                            [summary save:YES];
-                            dispatch_group_leave(dispatchGroupRooms);
-                        }];
-                    }
-                }
-
-                dispatch_group_notify(dispatchGroupRooms, dispatch_get_main_queue(), ^{
-
-                    NSArray<NSString*> *roomIds = self.store.roomSummaryStore.rooms;
-
-                    MXLogDebug(@"[MXSession] Read %lu room ids in %.0fms", (unsigned long)roomIds.count, [[NSDate date] timeIntervalSinceDate:startDate2] * 1000);
-
-                    // Create MXRooms from their states stored in the store
-                    NSDate *startDate3 = [NSDate date];
-                    for (NSString *roomId in roomIds)
-                    {
-                        [self loadRoom:roomId];
-                    }
-
-                    MXLogDebug(@"[MXSession] Built %lu MXRooms in %.0fms", (unsigned long)self->rooms.count, [[NSDate date] timeIntervalSinceDate:startDate3] * 1000);
-
-                    if (fixSummariesLastMessages)
-                    {
-                        [self fixRoomsSummariesLastMessageWithMaxServerPaginationCount:MXRoomSummaryPaginationChunkSize
-                                                                                 force:YES
-                                                                              progress:nil
-                                                                            completion:nil];
-                    }
-
-                    taskProfile.units = self->rooms.count;
-                    [MXSDKOptions.sharedInstance.profiler stopMeasuringTaskWithProfile:taskProfile];
-                    MXLogDebug(@"[MXSession] Total time to mount SDK data from MXStore: %.0fms", taskProfile.duration * 1000);
-
-                    [self setState:MXSessionStateStoreDataReady];
-
-                    // The SDK client can use this data
-                    onStoreDataReady();
-                });
+                self->_myUser = (MXMyUser *)myUser;
             }
             else
             {
-                // Create self.myUser instance to expose the user id as soon as possible
-                self->_myUser = [[MXMyUser alloc] initWithUserId:self->matrixRestClient.credentials.userId];
-                self->_myUser.mxSession = self;
-                
-                MXLogDebug(@"[MXSession] Total time to mount SDK data from MXStore: %.0fms", [[NSDate date] timeIntervalSinceDate:startDate] * 1000);
-                
+                self->_myUser = [[MXMyUser alloc] initWithUserId:myUser.userId andDisplayname:myUser.displayname andAvatarUrl:myUser.avatarUrl];
+            }
+            
+            self->_myUser.mxSession = self;
+            
+            // Load user account data
+            [self handleAccountData:self.store.userAccountData];
+
+            // Load MXRoomSummaries from the store
+            NSDate *startDate2 = [NSDate date];
+
+            dispatch_group_t dispatchGroupRooms = dispatch_group_create();
+            NSUInteger numberOfSummaries = self.store.roomSummaryStore.countOfRooms;
+            taskProfile.units = numberOfSummaries;
+            NSArray<NSString *> *roomIDs = self.store.roomIds;
+            BOOL fixSummariesLastMessages = NO;
+            if (numberOfSummaries < roomIDs.count)
+            {
+                MXLogWarning(@"[MXFileStore] Detected missing rooms, expected: %tu, got: %tu", roomIDs.count, numberOfSummaries);
+
+                fixSummariesLastMessages = YES;
+                //  remove all room summaries
+                [self.store.roomSummaryStore removeAllSummaries];
+
+                //  recreate room summaries
+                for (NSString *roomID in roomIDs)
+                {
+                    dispatch_group_enter(dispatchGroupRooms);
+
+                    [MXRoomState loadRoomStateFromStore:self.store
+                                             withRoomId:roomID
+                                          matrixSession:self
+                                             onComplete:^(MXRoomState *roomState) {
+                        MXRoomSummary *summary = [self getOrCreateRoomSummary:roomID];
+                        [self.roomSummaryUpdateDelegate session:self
+                                              updateRoomSummary:summary
+                                                withStateEvents:roomState.stateEvents
+                                                      roomState:roomState];
+                        [summary save:YES];
+                        dispatch_group_leave(dispatchGroupRooms);
+                    }];
+                }
+            }
+
+            dispatch_group_notify(dispatchGroupRooms, dispatch_get_main_queue(), ^{
+
+                NSArray<NSString*> *roomIds = self.store.roomSummaryStore.rooms;
+
+                MXLogDebug(@"[MXSession] Read %lu room ids in %.0fms", (unsigned long)roomIds.count, [[NSDate date] timeIntervalSinceDate:startDate2] * 1000);
+
+                // Create MXRooms from their states stored in the store
+                NSDate *startDate3 = [NSDate date];
+                for (NSString *roomId in roomIds)
+                {
+                    [self loadRoom:roomId];
+                }
+
+                MXLogDebug(@"[MXSession] Built %lu MXRooms in %.0fms", (unsigned long)self->rooms.count, [[NSDate date] timeIntervalSinceDate:startDate3] * 1000);
+
+                if (fixSummariesLastMessages)
+                {
+                    [self fixRoomsSummariesLastMessageWithMaxServerPaginationCount:MXRoomSummaryPaginationChunkSize
+                                                                             force:YES
+                                                                          progress:nil
+                                                                        completion:nil];
+                }
+
+                taskProfile.units = self->rooms.count;
+                [MXSDKOptions.sharedInstance.profiler stopMeasuringTaskWithProfile:taskProfile];
+                MXLogDebug(@"[MXSession] Total time to mount SDK data from MXStore: %.0fms", taskProfile.duration * 1000);
+
                 [self setState:MXSessionStateStoreDataReady];
-                
+
                 // The SDK client can use this data
                 onStoreDataReady();
-            }
-        } failure:^(NSError *error) {
-            if (failure)
-            {
-                failure(error);
-            }
-        }];
+            });
+        }
+        else
+        {
+            // Create self.myUser instance to expose the user id as soon as possible
+            self->_myUser = [[MXMyUser alloc] initWithUserId:self->matrixRestClient.credentials.userId];
+            self->_myUser.mxSession = self;
+            
+            MXLogDebug(@"[MXSession] Total time to mount SDK data from MXStore: %.0fms", [[NSDate date] timeIntervalSinceDate:startDate] * 1000);
+            
+            [self setState:MXSessionStateStoreDataReady];
+            
+            // The SDK client can use this data
+            onStoreDataReady();
+        }
 
     } failure:^(NSError *error) {
         [self setState:MXSessionStateInitialised];
@@ -527,16 +500,6 @@ typedef void (^MXOnResumeDone)(void);
             failure(error);
         }
     }];
-}
-
-- (void)initializeCryptoWithProgress:(void (^)(double))progress
-                             success:(void (^)(id<MXCrypto> crypto))success
-                             failure:(void (^)(NSError *error))failure
-{
-    // End-to-end encryption is not supported: crypto is never initialised
-    dispatch_async(dispatch_get_main_queue(), ^{
-        success(nil);
-    });
 }
 
 - (void)setRoomListDataManager:(id<MXRoomListDataManager>)roomListDataManager
@@ -562,242 +525,208 @@ typedef void (^MXOnResumeDone)(void);
     // Check whether this is the initial sync
     BOOL isInitialSync = !self.isEventStreamInitialised;
 
-    [self handleCryptoEventsInSyncResponse:syncResponse onComplete:^{
+    dispatch_group_t dispatchGroup = dispatch_group_create();
+    
+    // Handle top-level account data
+    if (syncResponse.accountData)
+    {
+        [self handleAccountData:syncResponse.accountData];
+    }
+    
+    // Track progress only for rooms as they take the majority time during sync response
+    // processing, particularly for large accounts
+    NSInteger totalRooms = syncResponse.rooms.join.count + syncResponse.rooms.invite.count + syncResponse.rooms.leave.count;
+    __block NSInteger completedRooms = 0;
+    void(^dispatch_group_leave_with_progress)(dispatch_group_t) = ^(dispatch_group_t dispatchGroup) {
+        dispatch_group_leave(dispatchGroup);
         
-        dispatch_group_t dispatchGroup = dispatch_group_create();
-        
-        // Handle top-level account data
-        if (syncResponse.accountData)
+        if (progress)
         {
-            [self handleAccountData:syncResponse.accountData];
+            progress([self.startupProgress overallProgressForStep:completedRooms totalCount:totalRooms progress:1]);
+            completedRooms += 1;
         }
+    };
+    
+    // Handle first joined rooms
+    for (NSString *roomId in syncResponse.rooms.join)
+    {
+        MXRoomSync *roomSync = syncResponse.rooms.join[roomId];
         
-        // Track progress only for rooms as they take the majority time during sync response
-        // processing, particularly for large accounts
-        NSInteger totalRooms = syncResponse.rooms.join.count + syncResponse.rooms.invite.count + syncResponse.rooms.leave.count;
-        __block NSInteger completedRooms = 0;
-        void(^dispatch_group_leave_with_progress)(dispatch_group_t) = ^(dispatch_group_t dispatchGroup) {
-            dispatch_group_leave(dispatchGroup);
+        @autoreleasepool {
             
-            if (progress)
-            {
-                progress([self.startupProgress overallProgressForStep:completedRooms totalCount:totalRooms progress:1]);
-                completedRooms += 1;
-            }
-        };
-        
-        // Handle first joined rooms
-        for (NSString *roomId in syncResponse.rooms.join)
-        {
-            MXRoomSync *roomSync = syncResponse.rooms.join[roomId];
+            // Retrieve existing room or create a new one
+            MXRoom *room = [self getOrCreateRoom:roomId notify:!isInitialSync];
             
-            @autoreleasepool {
-                
-                // Retrieve existing room or create a new one
-                MXRoom *room = [self getOrCreateRoom:roomId notify:!isInitialSync];
-                
-                // Sync room
-                dispatch_group_enter(dispatchGroup);
-                [room handleJoinedRoomSync:roomSync onComplete:^{
-                    [room.summary handleJoinedRoomSync:roomSync onComplete:^{
-                        
-                        // Make sure the last message has been decrypted
-                        // In case of an initial sync, we save decryptions to save time. Only unread messages are decrypted.
-                        // We need to decrypt already read last message.
-                        if (isInitialSync && room.summary.lastMessage.isEncrypted)
-                        {
-                            [self eventWithEventId:room.summary.lastMessage.eventId
-                                            inRoom:room.roomId
-                                           success:^(MXEvent *event) {
-                                if (event.eventType == MXEventTypeRoomEncrypted)
-                                {
-                                    [room.summary resetLastMessage:^{
-                                        dispatch_group_leave_with_progress(dispatchGroup);
-                                    } failure:^(NSError *error) {
-                                        dispatch_group_leave_with_progress(dispatchGroup);
-                                    } commit:NO];
-                                }
-                                else
-                                {
-                                    dispatch_group_leave_with_progress(dispatchGroup);
-                                }
-                            } failure:^(NSError *error) {
-                                MXLogErrorDetails(@"[MXSession] handleSyncResponse: event fetch failed", @{
-                                    @"error": error ?: @"unknown"
-                                });
-                                dispatch_group_leave_with_progress(dispatchGroup);
-                            }];
-                        }
-                        else
-                        {
-                            dispatch_group_leave_with_progress(dispatchGroup);
-                        }
-                    }];
-                }];
-                
-                for (MXEvent *event in roomSync.accountData.events)
-                {
-                    if ([event.type isEqualToString:kRoomIsVirtualJSONKey])
-                    {
-                        MXVirtualRoomInfo *virtualRoomInfo = [MXVirtualRoomInfo modelFromJSON:event.content];
-                        if (virtualRoomInfo.isVirtual)
-                        {
-                            //  cache this info
-                            [self.roomAccountDataUpdateDelegate updateAccountDataIfRequiredForRoom:room
-                                                                                  withNativeRoomId:virtualRoomInfo.nativeRoomId
-                                                                                        completion:nil];
-                        }
-                    }
-                }
-
-                [self.threadingService handleJoinedRoomSync:roomSync forRoom:roomId];
-            }
-        }
-        
-        // Handle invited rooms
-        for (NSString *roomId in syncResponse.rooms.invite)
-        {
-            MXInvitedRoomSync *invitedRoomSync = syncResponse.rooms.invite[roomId];
-            
-            @autoreleasepool {
-                
-                // Retrieve existing room or create a new one
-                MXRoom *room = [self getOrCreateRoom:roomId notify:!isInitialSync];
-                
-                // Prepare invited room
-                dispatch_group_enter(dispatchGroup);
-                [room handleInvitedRoomSync:invitedRoomSync onComplete:^{
-                    [room.summary handleInvitedRoomSync:invitedRoomSync];
-                    
+            // Sync room
+            dispatch_group_enter(dispatchGroup);
+            [room handleJoinedRoomSync:roomSync onComplete:^{
+                [room.summary handleJoinedRoomSync:roomSync onComplete:^{
                     dispatch_group_leave_with_progress(dispatchGroup);
                 }];
-            }
-        }
-        
-        // Handle archived rooms
-        for (NSString *roomId in syncResponse.rooms.leave)
-        {
-            MXRoomSync *leftRoomSync = syncResponse.rooms.leave[roomId];
+            }];
             
-            @autoreleasepool {
-                
-                // Presently we remove the existing room from the rooms list.
-                // FIXME SYNCV2 Archive/Display the left rooms!
-                // For that create 'handleArchivedRoomSync' method
-                
-                // Retrieve existing room
-                MXRoom *room = [self roomWithRoomId:roomId];
-                if (room)
+            for (MXEvent *event in roomSync.accountData.events)
+            {
+                if ([event.type isEqualToString:kRoomIsVirtualJSONKey])
                 {
-                    // FIXME SYNCV2: While 'handleArchivedRoomSync' is not available,
-                    // use 'handleJoinedRoomSync' to pass the last events to the room before leaving it.
-                    // The room will then able to notify its listeners.
-                    dispatch_group_enter(dispatchGroup);
-                    [room handleJoinedRoomSync:leftRoomSync onComplete:^{
-                        [room.summary handleJoinedRoomSync:leftRoomSync onComplete:^{
-                            // Look for the last room member event
-                            MXEvent *roomMemberEvent;
-                            NSInteger index = leftRoomSync.timeline.events.count;
-                            while (index--)
-                            {
-                                MXEvent *event = leftRoomSync.timeline.events[index];
-                                
-                                if ([event.type isEqualToString:kMXEventTypeStringRoomMember])
-                                {
-                                    roomMemberEvent = event;
-                                    break;
-                                }
-                            }
-                            
-                            // Notify the room is going to disappear
-                            NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithObject:room.roomId forKey:kMXSessionNotificationRoomIdKey];
-                            if (roomMemberEvent)
-                            {
-                                userInfo[kMXSessionNotificationEventKey] = roomMemberEvent;
-                            }
-                            [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionWillLeaveRoomNotification
-                                                                                object:self
-                                                                              userInfo:userInfo];
-                            // Remove the room from the rooms list
-                            [self removeRoom:room.roomId];
-                            
-                            dispatch_group_leave_with_progress(dispatchGroup);
-                        }];
-                    }];
+                    MXVirtualRoomInfo *virtualRoomInfo = [MXVirtualRoomInfo modelFromJSON:event.content];
+                    if (virtualRoomInfo.isVirtual)
+                    {
+                        //  cache this info
+                        [self.roomAccountDataUpdateDelegate updateAccountDataIfRequiredForRoom:room
+                                                                              withNativeRoomId:virtualRoomInfo.nativeRoomId
+                                                                                    completion:nil];
+                    }
                 }
             }
-        }
-        
-        // Check the conditions to update summaries direct user ids for retrieved rooms (We have to do it
-        // when we receive some invites to handle correctly a new invite to a direct chat that the user has left).
-        if (isInitialSync || syncResponse.rooms.invite.count)
-        {
-            [self updateSummaryDirectUserIdForRooms:[self directRoomIds]];
-        }
-        
-        // Handle invited groups
-        for (NSString *groupId in syncResponse.groups.invite)
-        {
-            // Create a new group for each invite
-            MXInvitedGroupSync *invitedGroupSync = syncResponse.groups.invite[groupId];
-            [self createGroupInviteWithId:groupId profile:invitedGroupSync.profile andInviter:invitedGroupSync.inviter notify:!isInitialSync];
-        }
-        
-        // Handle joined groups
-        for (NSString *groupId in syncResponse.groups.join)
-        {
-            // Join an existing group or create a new one
-            [self didJoinGroupWithId:groupId notify:!isInitialSync];
-        }
-        
-        // Handle left groups
-        for (NSString *groupId in syncResponse.groups.leave)
-        {
-            // Remove the group from the group list
-            [self removeGroup:groupId];
-        }
-        
-        // Handle presence of other users
-        for (MXEvent *presenceEvent in syncResponse.presence.events)
-        {
-            [self handlePresenceEvent:presenceEvent direction:MXTimelineDirectionForwards];
-        }
-        
-        // Sync point: wait that all rooms in the /sync response have been loaded
-        // and their /sync response has been processed
-        dispatch_group_notify(dispatchGroup, dispatch_get_main_queue(), ^{
 
-            // Update live event stream token
-            MXLogDebug(@"[MXSession] Next sync token: %@", syncResponse.nextBatch);
-            self.store.eventStreamToken = syncResponse.nextBatch;
+            [self.threadingService handleJoinedRoomSync:roomSync forRoom:roomId];
+        }
+    }
+    
+    // Handle invited rooms
+    for (NSString *roomId in syncResponse.rooms.invite)
+    {
+        MXInvitedRoomSync *invitedRoomSync = syncResponse.rooms.invite[roomId];
+        
+        @autoreleasepool {
             
-            // Propagate sync response to the associated space service
-            [self.spaceService handleSyncResponse:syncResponse];
+            // Retrieve existing room or create a new one
+            MXRoom *room = [self getOrCreateRoom:roomId notify:!isInitialSync];
             
-            if (!self.homeserverCapabilitiesService.isInitialised)
+            // Prepare invited room
+            dispatch_group_enter(dispatchGroup);
+            [room handleInvitedRoomSync:invitedRoomSync onComplete:^{
+                [room.summary handleInvitedRoomSync:invitedRoomSync];
+                
+                dispatch_group_leave_with_progress(dispatchGroup);
+            }];
+        }
+    }
+    
+    // Handle archived rooms
+    for (NSString *roomId in syncResponse.rooms.leave)
+    {
+        MXRoomSync *leftRoomSync = syncResponse.rooms.leave[roomId];
+        
+        @autoreleasepool {
+            
+            // Presently we remove the existing room from the rooms list.
+            // FIXME SYNCV2 Archive/Display the left rooms!
+            // For that create 'handleArchivedRoomSync' method
+            
+            // Retrieve existing room
+            MXRoom *room = [self roomWithRoomId:roomId];
+            if (room)
             {
-                [self.homeserverCapabilitiesService updateWithCompletion:nil];
+                // FIXME SYNCV2: While 'handleArchivedRoomSync' is not available,
+                // use 'handleJoinedRoomSync' to pass the last events to the room before leaving it.
+                // The room will then able to notify its listeners.
+                dispatch_group_enter(dispatchGroup);
+                [room handleJoinedRoomSync:leftRoomSync onComplete:^{
+                    [room.summary handleJoinedRoomSync:leftRoomSync onComplete:^{
+                        // Look for the last room member event
+                        MXEvent *roomMemberEvent;
+                        NSInteger index = leftRoomSync.timeline.events.count;
+                        while (index--)
+                        {
+                            MXEvent *event = leftRoomSync.timeline.events[index];
+                            
+                            if ([event.type isEqualToString:kMXEventTypeStringRoomMember])
+                            {
+                                roomMemberEvent = event;
+                                break;
+                            }
+                        }
+                        
+                        // Notify the room is going to disappear
+                        NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithObject:room.roomId forKey:kMXSessionNotificationRoomIdKey];
+                        if (roomMemberEvent)
+                        {
+                            userInfo[kMXSessionNotificationEventKey] = roomMemberEvent;
+                        }
+                        [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionWillLeaveRoomNotification
+                                                                            object:self
+                                                                          userInfo:userInfo];
+                        // Remove the room from the rooms list
+                        [self removeRoom:room.roomId];
+                        
+                        dispatch_group_leave_with_progress(dispatchGroup);
+                    }];
+                }];
             }
-            
-            if (completion)
-            {
-                completion();
-            }
-            
-            // Broadcast that a server sync has been processed.
-            [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionDidSyncNotification
-                                                                object:self
-                                                              userInfo:@{
-                                                                  kMXSessionNotificationSyncResponseKey: syncResponse
-                                                              }];
+        }
+    }
+    
+    // Check the conditions to update summaries direct user ids for retrieved rooms (We have to do it
+    // when we receive some invites to handle correctly a new invite to a direct chat that the user has left).
+    if (isInitialSync || syncResponse.rooms.invite.count)
+    {
+        [self updateSummaryDirectUserIdForRooms:[self directRoomIds]];
+    }
+    
+    // Handle invited groups
+    for (NSString *groupId in syncResponse.groups.invite)
+    {
+        // Create a new group for each invite
+        MXInvitedGroupSync *invitedGroupSync = syncResponse.groups.invite[groupId];
+        [self createGroupInviteWithId:groupId profile:invitedGroupSync.profile andInviter:invitedGroupSync.inviter notify:!isInitialSync];
+    }
+    
+    // Handle joined groups
+    for (NSString *groupId in syncResponse.groups.join)
+    {
+        // Join an existing group or create a new one
+        [self didJoinGroupWithId:groupId notify:!isInitialSync];
+    }
+    
+    // Handle left groups
+    for (NSString *groupId in syncResponse.groups.leave)
+    {
+        // Remove the group from the group list
+        [self removeGroup:groupId];
+    }
+    
+    // Handle presence of other users
+    for (MXEvent *presenceEvent in syncResponse.presence.events)
+    {
+        [self handlePresenceEvent:presenceEvent direction:MXTimelineDirectionForwards];
+    }
+    
+    // Sync point: wait that all rooms in the /sync response have been loaded
+    // and their /sync response has been processed
+    dispatch_group_notify(dispatchGroup, dispatch_get_main_queue(), ^{
 
-            // Commit store changes
-            if ([self.store respondsToSelector:@selector(commitWithCompletion:)])
-            {
-                [self.store commitWithCompletion:storeCompletion];
-            }
-        });
-    }];
+        // Update live event stream token
+        MXLogDebug(@"[MXSession] Next sync token: %@", syncResponse.nextBatch);
+        self.store.eventStreamToken = syncResponse.nextBatch;
+        
+        // Propagate sync response to the associated space service
+        [self.spaceService handleSyncResponse:syncResponse];
+        
+        if (!self.homeserverCapabilitiesService.isInitialised)
+        {
+            [self.homeserverCapabilitiesService updateWithCompletion:nil];
+        }
+        
+        if (completion)
+        {
+            completion();
+        }
+        
+        // Broadcast that a server sync has been processed.
+        [[NSNotificationCenter defaultCenter] postNotificationName:kMXSessionDidSyncNotification
+                                                            object:self
+                                                          userInfo:@{
+                                                              kMXSessionNotificationSyncResponseKey: syncResponse
+                                                          }];
+
+        // Commit store changes
+        if ([self.store respondsToSelector:@selector(commitWithCompletion:)])
+        {
+            [self.store commitWithCompletion:storeCompletion];
+        }
+    });
 }
 
 - (void)start:(void (^)(void))onServerSyncDone
@@ -1071,18 +1000,9 @@ typedef void (^MXOnResumeDone)(void);
 
 - (void)resume:(void (^)(void))resumeDone
 {
-    // The app has resumed there might have been a NSE run that have invalidated the cache
-    if (self.crypto) {
-        [self.crypto invalidateCache:^{
-            [self handleBackgroundSyncCacheIfRequiredWithCompletion:^{
-                [self _resume:resumeDone];
-            }];
-        }];
-    } else {
-        [self handleBackgroundSyncCacheIfRequiredWithCompletion:^{
-            [self _resume:resumeDone];
-        }];
-    }
+    [self handleBackgroundSyncCacheIfRequiredWithCompletion:^{
+        [self _resume:resumeDone];
+    }];
 }
 
 - (void)_resume:(void (^)(void))resumeDone
@@ -1245,13 +1165,6 @@ typedef void (^MXOnResumeDone)(void);
     {
         [_callManager close];
         _callManager = nil;
-    }
-    
-    // Stop crypto
-    if (_crypto)
-    {
-        [_crypto close:NO];
-        _crypto = nil;
     }
     
     publicisedGroupsByUserId = nil;
@@ -1902,17 +1815,6 @@ typedef void (^MXOnResumeDone)(void);
     }
 }
 
-- (void)handleCryptoEventsInSyncResponse:(MXSyncResponse *)syncResponse onComplete:(void (^)(void))onComplete
-{
-    if (!self.crypto)
-    {
-        onComplete();
-        return;
-    }
-    
-    [self.crypto handleSyncResponse:syncResponse onComplete:onComplete];
-}
-
 /**
  Get rooms implied in a /sync response.
 
@@ -2209,11 +2111,6 @@ typedef void (^MXOnResumeDone)(void);
             // When the flag isDirect is turned on, only one user id is expected in the inviteArray.
             // The room is considered as direct only for the first mentioned user in case of several user ids.
             NSString *directUserId = (parameters.inviteArray.count ? parameters.inviteArray.firstObject : nil);
-            // Fall back on the first invite3PID address.
-            if (!directUserId && parameters.invite3PIDArray != nil && parameters.invite3PIDArray.count > 0)
-            {
-                directUserId = parameters.invite3PIDArray.firstObject.address;
-            }
             [self onCreatedDirectChat:response withUserId:directUserId success:success];
         }
         else
@@ -2411,29 +2308,6 @@ typedef void (^MXOnResumeDone)(void);
     }];
 }
 
-- (MXHTTPOperation*)canEnableE2EByDefaultInNewRoomWithUsers:(NSArray<NSString*>*)userIds
-                                                    success:(void (^)(BOOL canEnableE2E))success
-                                                    failure:(void (^)(NSError *error))failure
-{
-    // Check whether all users have uploaded device keys before.
-    // If so, encryption can be enabled in the new room
-    return [self.crypto downloadKeys:userIds forceDownload:NO success:^(MXUsersDevicesMap<MXDeviceInfo *> *usersDevicesInfoMap, NSDictionary<NSString *,MXCrossSigningInfo *> *crossSigningKeysMap) {
-        
-        BOOL allUsersHaveDeviceKeys = YES;
-        for (NSString *userId in userIds)
-        {
-            if ([usersDevicesInfoMap deviceIdsForUser:userId].count == 0)
-            {
-                allUsersHaveDeviceKeys = NO;
-                break;
-            }
-        }
-        
-        success(allUsersHaveDeviceKeys);
-        
-    } failure:failure];
-}
-
 - (BOOL) isRoomMarkedAsUnread:(NSString*)roomId
 {
     return [[self roomWithRoomId:roomId] isMarkedAsUnread];
@@ -2566,22 +2440,8 @@ typedef void (^MXOnResumeDone)(void);
         return nil;
     }
     
-    // Create a new DM with E2E by default if possible
-    MXWeakify(self);
-    return [self canEnableE2EByDefaultInNewRoomWithUsers:@[userId] success:^(BOOL canEnableE2E) {
-        MXStrongifyAndReturnIfNil(self);
-        
-        MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
-        
-        if (canEnableE2E)
-        {
-            roomCreationParameters.initialStateEvents = @[
-                                                          [MXRoomCreationParameters initialStateEventForEncryptionWithAlgorithm:kMXCryptoMegolmAlgorithm
-                                                           ]];
-        }
-
-        [self createRoomWithParameters:roomCreationParameters success:success failure:failure];
-    } failure:failure];
+    MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
+    return [self createRoomWithParameters:roomCreationParameters success:success failure:failure];
 }
 
 // Return ids of all current direct rooms
@@ -2938,13 +2798,11 @@ typedef void (^MXOnResumeDone)(void);
     }
     MXHTTPOperation *operation = [MXHTTPOperation new];
 
-    void (^decryptIfNeeded)(MXEvent *event) = ^(MXEvent *event) {
-        [self decryptEvents:@[event] inTimeline:nil onComplete:^(NSArray<MXEvent *> *failedEvents) {
-            if (success)
-            {
-                success(event);
-            }
-        }];
+    void (^onEvent)(MXEvent *event) = ^(MXEvent *event) {
+        if (success)
+        {
+            success(event);
+        }
     };
     
     if (roomId)
@@ -2969,16 +2827,16 @@ typedef void (^MXOnResumeDone)(void);
 
         if (event)
         {
-            decryptIfNeeded(event);
+            onEvent(event);
         }
         else
         {
-            operation = [matrixRestClient eventWithEventId:eventId inRoom:roomId success:decryptIfNeeded failure:failure];
+            operation = [matrixRestClient eventWithEventId:eventId inRoom:roomId success:onEvent failure:failure];
         }
     }
     else
     {
-        operation = [matrixRestClient eventWithEventId:eventId success:decryptIfNeeded failure:failure];
+        operation = [matrixRestClient eventWithEventId:eventId success:onEvent failure:failure];
     }
 
     return operation;
@@ -3002,14 +2860,6 @@ typedef void (^MXOnResumeDone)(void);
             {
                 roomSummary = [[MXRoomSummary alloc] initWithSummaryModel:roomSummaryProtocol];
                 [roomSummary setMatrixSession:self];
-                
-                if (roomSummary.lastMessage.hasDecryptionError)
-                {
-                    // Try to decrypt it again.
-                    // It will also trigger the mechanism to automatically retry and refresh the last message if we
-                    // receive the key later
-                    [self eventWithEventId:roomSummary.lastMessage.eventId inRoom:roomSummary.roomId success:nil failure:nil];
-                }
                 
                 roomSummaries[roomId] = roomSummary;
             }
@@ -3107,38 +2957,6 @@ typedef void (^MXOnResumeDone)(void);
                 dispatch_group_leave_with_progress(dispatchGroup);
             }
                                                            commit:NO];
-        }
-        else if (summary.lastMessage.isEncrypted && !summary.lastMessage.text)
-        {
-            dispatch_group_enter(dispatchGroup);
-            [self eventWithEventId:summary.lastMessage.eventId
-                            inRoom:summary.roomId
-                           success:^(MXEvent *event) {
-                
-                if (event.eventType == MXEventTypeRoomEncrypted)
-                {
-                    MXLogDebug(@"[MXSession] fixRoomsSummariesLastMessage: Fixing last message for room %@", summary.roomId);
-                    
-                    [summary resetLastMessageWithMaxServerPaginationCount:maxServerPaginationCount onComplete:^{
-                        MXLogDebug(@"[MXSession] fixRoomsSummariesLastMessage: Fixing last message operation for room %@ has complete. lastMessageEventId: %@", summary.roomId, summary.lastMessage.eventId);
-                        dispatch_group_leave_with_progress(dispatchGroup);
-                    } failure:^(NSError *error) {
-                        MXLogDebug(@"[MXSession] fixRoomsSummariesLastMessage: Cannot fix last message for room %@ with maxServerPaginationCount: %@", summary.roomId, @(maxServerPaginationCount));
-                        dispatch_group_leave_with_progress(dispatchGroup);
-                    }
-                                                                   commit:NO];
-                }
-                else
-                {
-                    dispatch_group_leave_with_progress(dispatchGroup);
-                }
-                
-            } failure:^(NSError *error) {
-                MXLogErrorDetails(@"[MXSession] fixRoomsSummariesLastMessage: event fetch failed", @{
-                    @"error": error ?: @"unknown"
-                });
-                dispatch_group_leave_with_progress(dispatchGroup);
-            }];
         }
         else if (!summary.lastMessage)
         {
@@ -4506,95 +4324,6 @@ typedef void (^MXOnResumeDone)(void);
     return operation;
 }
 
-
-#pragma mark - Crypto
-
-- (void)decryptEvents:(NSArray<MXEvent*> *)events
-           inTimeline:(NSString*)timeline
-           onComplete:(void (^)(NSArray<MXEvent*> *failedEvents))onComplete
-{
-    NSMutableArray *eventsToDecrypt = [NSMutableArray array];
-    for (MXEvent *event in events)
-    {
-        if (event.eventType == MXEventTypeRoomEncrypted)
-        {
-            [eventsToDecrypt addObject:event];
-        }
-    }
-    
-    if (eventsToDecrypt.count == 0)
-    {
-        onComplete(nil);
-        return;
-    }
-    
-    if (_crypto)
-    {
-        [_crypto decryptEvents:eventsToDecrypt inTimeline:timeline onComplete:^(NSArray<MXEventDecryptionResult *> *results) {
-            NSMutableArray<MXEvent *> *failedEvents = [NSMutableArray array];
-            for (NSUInteger index = 0; index < eventsToDecrypt.count; index++)
-            {
-                MXEvent *event = eventsToDecrypt[index];
-                MXEventDecryptionResult *result = results[index];
-                
-                [event setClearData:result];
-                
-                if (result.error)
-                {
-                    [failedEvents addObject:event];
-                }
-            }
-
-            onComplete(failedEvents);
-        }];
-    }
-    else
-    {
-        // Encryption not enabled
-        MXEventDecryptionResult *result = [MXEventDecryptionResult new];
-        result.error = [NSError errorWithDomain:MXDecryptingErrorDomain
-                                           code:MXDecryptingErrorEncryptionNotEnabledCode
-                                       userInfo:@{
-                                           NSLocalizedDescriptionKey: MXDecryptingErrorEncryptionNotEnabledReason
-                                       }];
-        
-        for (MXEvent *event in eventsToDecrypt)
-        {
-            [event setClearData:result];
-        }
-        onComplete(eventsToDecrypt);
-    }
-}
-
-// Called when an event finally got decrypted after a late room key reception
-- (void)onDidDecryptEvent:(NSNotification *)notification
-{
-    MXEvent *event = notification.object;
-
-    // Check if this event can interest the room summary
-    MXRoomSummary *summary = [self roomSummaryWithRoomId:event.roomId];
-    if (summary)
-    {
-        if (!summary.lastMessage)
-        {
-            [summary resetLastMessage:nil failure:nil commit:YES];
-            return;
-        }
-
-        [self eventWithEventId:summary.lastMessage.eventId
-                        inRoom:summary.roomId
-                       success:^(MXEvent *lastEvent) {
-            if (lastEvent.ageLocalTs <= event.ageLocalTs)
-            {
-                [summary resetLastMessage:nil failure:nil commit:YES];
-            }
-        } failure:^(NSError *error) {
-            MXLogErrorDetails(@"[MXSession] onDidDecryptEvent: event fetch failed", @{
-                @"error": error ?: @"unknown"
-            });
-        }];
-    }
-}
 
 #pragma mark - Global events listeners
 - (id)listenToEvents:(MXOnSessionEvent)onEvent

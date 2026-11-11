@@ -30,9 +30,6 @@
 #include <sys/sysctl.h>
 #endif
 
-#ifdef MX_CRYPTO
-#endif
-
 #if __has_include(<MatrixKit/MatrixKit.h>)
 #import <MatrixKit/MatrixKit.h>
 #endif

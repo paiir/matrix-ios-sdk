@@ -24,8 +24,6 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
 @interface MX3PidAddManager()
 {
     MXSession *mxSession;
-
-    BOOL doesServerSupportSeparateAddAndBind;
 }
 
 /**
@@ -111,26 +109,16 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
 
     MXLogDebug(@"[MX3PidAddManager] startAddEmailSessionWithEmail: threePid: %@", threePidAddSession);
 
-    threePidAddSession.httpOperation = [self checkMatrixVersionsForAdding3PidWithSuccess:^{
+    threePidAddSession.httpOperation = [mxSession.matrixRestClient requestTokenForEmail:email isDuringRegistration:NO clientSecret:threePidAddSession.clientSecret sendAttempt:threePidAddSession.sendAttempt++ nextLink:nextLink success:^(NSString *sid) {
 
-        MXHTTPOperation *operation = [self->mxSession.matrixRestClient requestTokenForEmail:email isDuringRegistration:NO clientSecret:threePidAddSession.clientSecret sendAttempt:threePidAddSession.sendAttempt++ nextLink:nextLink success:^(NSString *sid) {
+        MXLogDebug(@"[MX3PidAddManager] startAddEmailSessionWithEmail: DONE: threePid: %@", threePidAddSession);
 
-            MXLogDebug(@"[MX3PidAddManager] startAddEmailSessionWithEmail: DONE: threePid: %@", threePidAddSession);
+        threePidAddSession.httpOperation = nil;
 
-            threePidAddSession.httpOperation = nil;
+        threePidAddSession.sid = sid;
+        success();
 
-            threePidAddSession.sid = sid;
-            success();
-
-        } failure:^(NSError *error) {
-            threePidAddSession.httpOperation = nil;
-            failure(error);
-        }];
-
-        
-        [threePidAddSession.httpOperation mutateTo:operation];
-        
-    } failure:^(NSError * _Nonnull error) {
+    } failure:^(NSError *error) {
         threePidAddSession.httpOperation = nil;
         failure(error);
     }];
@@ -186,36 +174,18 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
         return;
     }
 
-    if (doesServerSupportSeparateAddAndBind)
-    {
-        // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2b-adding-a-3pid-to-hs-account-after-registration-post-msc2290
-        threePidAddSession.httpOperation = [mxSession.matrixRestClient add3PIDOnlyWithSessionId:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret authParams:authParams success:^{
+    // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2b-adding-a-3pid-to-hs-account-after-registration-post-msc2290
+    threePidAddSession.httpOperation = [mxSession.matrixRestClient add3PIDOnlyWithSessionId:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret authParams:authParams success:^{
 
-            MXLogDebug(@"[MX3PidAddManager] tryFinaliseAddEmailSession: DONE: threePid: %@", threePidAddSession);
+        MXLogDebug(@"[MX3PidAddManager] tryFinaliseAddEmailSession: DONE: threePid: %@", threePidAddSession);
 
-            threePidAddSession.httpOperation = nil;
-            success();
+        threePidAddSession.httpOperation = nil;
+        success();
 
-        } failure:^(NSError *error) {
-            threePidAddSession.httpOperation = nil;
-            failure(error);
-        }];
-    }
-    else
-    {
-        // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2a-adding-a-3pid-to-hs-account-after-registration-pre-msc2290
-        threePidAddSession.httpOperation = [mxSession.matrixRestClient add3PID:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret bind:NO success:^{
-            threePidAddSession.httpOperation = nil;
-
-            MXLogDebug(@"[MX3PidAddManager] tryFinaliseAddEmailSession: DONE: threePid: %@", threePidAddSession);
-
-            success();
-
-        } failure:^(NSError *error) {
-            threePidAddSession.httpOperation = nil;
-            failure(error);
-        }];
-    }
+    } failure:^(NSError *error) {
+        threePidAddSession.httpOperation = nil;
+        failure(error);
+    }];
 }
 
 
@@ -231,26 +201,17 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
 
     MXLogDebug(@"[MX3PidAddManager] startAddPhoneNumberSessionWithPhoneNumber: threePid: %@", threePidAddSession);
 
-    threePidAddSession.httpOperation = [self checkMatrixVersionsForAdding3PidWithSuccess:^{
+    threePidAddSession.httpOperation = [mxSession.matrixRestClient requestTokenForPhoneNumber:phoneNumber isDuringRegistration:NO countryCode:countryCode clientSecret:threePidAddSession.clientSecret sendAttempt:threePidAddSession.sendAttempt++ nextLink:nil success:^(NSString *sid, NSString *msisdn, NSString *submitUrl) {
 
-        MXHTTPOperation *operation = [self->mxSession.matrixRestClient requestTokenForPhoneNumber:phoneNumber isDuringRegistration:NO countryCode:countryCode clientSecret:threePidAddSession.clientSecret sendAttempt:threePidAddSession.sendAttempt++ nextLink:nil success:^(NSString *sid, NSString *msisdn, NSString *submitUrl) {
+        MXLogDebug(@"[MX3PidAddManager] startAddPhoneNumberSessionWithPhoneNumber: DONE: threePid: %@", threePidAddSession);
 
-            MXLogDebug(@"[MX3PidAddManager] startAddPhoneNumberSessionWithPhoneNumber: DONE: threePid: %@", threePidAddSession);
+        threePidAddSession.httpOperation = nil;
 
-            threePidAddSession.httpOperation = nil;
+        threePidAddSession.sid = sid;
+        threePidAddSession.submitUrl = submitUrl;
+        success();
 
-            threePidAddSession.sid = sid;
-            threePidAddSession.submitUrl = submitUrl;
-            success();
-
-        } failure:^(NSError *error) {
-            threePidAddSession.httpOperation = nil;
-            failure(error);
-        }];
-    
-        [threePidAddSession.httpOperation mutateTo:operation];
-
-    } failure:^(NSError * _Nonnull error) {
+    } failure:^(NSError *error) {
         threePidAddSession.httpOperation = nil;
         failure(error);
     }];
@@ -313,37 +274,18 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
     threePidAddSession.httpOperation = [self submitValidationToken:token for3PidAddSession:threePidAddSession success:^{
         MXStrongifyAndReturnIfNil(self);
 
-        MXHTTPOperation *operation;
-        if (self->doesServerSupportSeparateAddAndBind)
-        {
-            // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2b-adding-a-3pid-to-hs-account-after-registration-post-msc2290
-            operation = [self->mxSession.matrixRestClient add3PIDOnlyWithSessionId:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret authParams:authParams success:^{
+        // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2b-adding-a-3pid-to-hs-account-after-registration-post-msc2290
+        MXHTTPOperation *operation = [self->mxSession.matrixRestClient add3PIDOnlyWithSessionId:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret authParams:authParams success:^{
 
-                MXLogDebug(@"[MX3PidAddManager] finaliseAddPhoneNumberSession: DONE: threePid: %@", threePidAddSession);
+            MXLogDebug(@"[MX3PidAddManager] finaliseAddPhoneNumberSession: DONE: threePid: %@", threePidAddSession);
 
-                threePidAddSession.httpOperation = nil;
-                success();
+            threePidAddSession.httpOperation = nil;
+            success();
 
-            } failure:^(NSError *error) {
-                threePidAddSession.httpOperation = nil;
-                failure(error);
-            }];
-        }
-        else
-        {
-            // https://gist.github.com/jryans/839a09bf0c5a70e2f36ed990d50ed928#2a-adding-a-3pid-to-hs-account-after-registration-pre-msc2290
-            operation = [self->mxSession.matrixRestClient add3PID:threePidAddSession.sid clientSecret:threePidAddSession.clientSecret bind:NO success:^{
-
-                MXLogDebug(@"[MX3PidAddManager] finaliseAddPhoneNumberSession: DONE: threePid: %@", threePidAddSession);
-
-                threePidAddSession.httpOperation = nil;
-                success();
-
-            } failure:^(NSError *error) {
-                threePidAddSession.httpOperation = nil;
-                failure(error);
-            }];
-        }
+        } failure:^(NSError *error) {
+            threePidAddSession.httpOperation = nil;
+            failure(error);
+        }];
         
         [threePidAddSession.httpOperation mutateTo:operation];
 
@@ -355,21 +297,6 @@ NSString *const MX3PidAddManagerErrorDomain = @"org.matrix.sdk.MX3PidAddManagerE
 
 
 #pragma mark - Private methods -
-
-- (MXHTTPOperation *)checkMatrixVersionsForAdding3PidWithSuccess:(void (^)(void))success
-                                                          failure:(void (^)(NSError * _Nonnull))failure
-{
-    MXWeakify(self);
-    return [mxSession.matrixRestClient supportedMatrixVersions:^(MXMatrixVersions *matrixVersions) {
-        MXStrongifyAndReturnIfNil(self);
-
-        MXLogDebug(@"[MX3PidAddManager] doesServerSupportSeparateAddAndBind: %@", matrixVersions.doesServerSupportSeparateAddAndBind ? @"YES": @"NO");
-        self->doesServerSupportSeparateAddAndBind = matrixVersions.doesServerSupportSeparateAddAndBind;
-
-        success();
-
-    } failure:failure];
-}
 
 - (nullable MXHTTPOperation *)submitValidationToken:(NSString *)token
                                   for3PidAddSession:(MX3PidAddSession*)threePidAddSession

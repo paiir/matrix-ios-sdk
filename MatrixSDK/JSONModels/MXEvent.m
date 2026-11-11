@@ -18,8 +18,6 @@
 #import "MXEvent.h"
 
 #import "MXTools.h"
-#import "MXEventDecryptionResult.h"
-#import "MXEncryptedContentFile.h"
 #import "MXEventRelations.h"
 #import "MXEventReferenceChunk.h"
 #import "MXEventContentLocation.h"
@@ -138,7 +136,6 @@ uint64_t const kMXUndefinedTimestamp = (uint64_t)-1;
 
 NSString *const kMXEventDidChangeSentStateNotification  = @"kMXEventDidChangeSentStateNotification";
 NSString *const kMXEventDidChangeIdentifierNotification = @"kMXEventDidChangeIdentifierNotification";
-NSString *const kMXEventDidDecryptNotification          = @"kMXEventDidDecryptNotification";
 
 NSString *const kMXEventIdentifierKey                   = @"kMXEventIdentifierKey";
 
@@ -218,33 +215,6 @@ NSString *const kMXEventTypeStringCallNotify = @"m.call.notify";
 NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call.notify";
 
 #pragma mark - MXEvent
-@interface MXEvent ()
-{
-    /**
-     Curve25519 key which we believe belongs to the sender of the event.
-     See `senderKey` property.
-     */
-    NSString *senderCurve25519Key;
-
-    /**
-     Ed25519 key which the sender of this event (for olm) or the creator of the
-     megolm session (for megolm) claims to own.
-     See `claimedEd25519Key` property.
-     */
-    NSString *claimedEd25519Key;
-
-    /**
-     Curve25519 keys of devices involved in telling us about the senderCurve25519Key
-     and claimedEd25519Key.
-     See `forwardingCurve25519KeyChain` property.
-     */
-    NSArray<NSString *> *forwardingCurve25519KeyChain;
-}
-
-@property (nonatomic, strong, readwrite) MXEventDecryptionDecoration *decryptionDecoration;
-
-@end
-
 @implementation MXEvent
 
 - (NSString *)description
@@ -258,7 +228,6 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
     if (self)
     {
         _ageLocalTs = -1;
-        _decryptionDecoration = nil;
     }
 
     return self;
@@ -349,20 +318,17 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
 
 - (MXEventTypeString)type
 {
-    // Return the decrypted version if any
-    return _clearEvent ? _clearEvent.wireType : _wireType;
+    return _wireType;
 }
 
 - (MXEventType)eventType
 {
-    // Return the decrypted version if any
-    return _clearEvent ? _clearEvent.wireEventType : _wireEventType;
+    return _wireEventType;
 }
 
 - (NSDictionary<NSString *, id> *)content
 {
-    // Return the decrypted version if any
-    return _clearEvent ? _clearEvent.wireContent : _wireContent;
+    return _wireContent;
 }
 
 - (void)setWireType:(MXEventTypeString)type
@@ -748,27 +714,9 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
     MXEvent *event = self;
     NSDictionary *newContentDict;
     MXJSONModelSetDictionary(newContentDict, replaceEvent.content[kMXMessageContentKeyNewContent])
-    NSDictionary *oldRelatesTo = self.relatesTo.JSONDictionary;
     
-    MXEventDecryptionResult *replaceEventDecryptionResult;
-
     NSMutableDictionary *editedEventDict;
-    if (replaceEvent.isEncrypted)
-    {
-        // For e2e, use the encrypted content from the replace event
-        editedEventDict = [event.JSONDictionary mutableCopy];
-        NSMutableDictionary *editedEventContentDict = [replaceEvent.wireContent mutableCopy];
-        [editedEventContentDict removeObjectForKey:kMXEventRelationRelatesToKey];
-        if (oldRelatesTo)
-        {
-            editedEventContentDict[kMXEventRelationRelatesToKey] = oldRelatesTo;
-        }
-        editedEventDict[@"content"] = editedEventContentDict;
-        
-        // Reuse its decryption data
-        replaceEventDecryptionResult = [replaceEvent decryptionResult];
-    }
-    else if (newContentDict)
+    if (newContentDict)
     {
         editedEventDict = [event.JSONDictionary mutableCopy];
         NSMutableDictionary *editedEventContentDict = [editedEventDict[@"content"] mutableCopy];
@@ -783,9 +731,7 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
     if (editedEventDict)
     {
         // Use the same type as the replace event
-        // This is useful for local echoes in e2e room as local echoes are always non encrypted/
-        // So, there are switching between "m.room.encrypted" and "m.room.message"
-        editedEventDict[@"type"] = replaceEvent.isEncrypted ? @"m.room.encrypted" : replaceEvent.type;
+        editedEventDict[@"type"] = replaceEvent.type;
 
         NSDictionary *replaceEventDict = @{ @"event_id": replaceEvent.eventId };
         
@@ -809,11 +755,6 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
         }
         
         editedEvent = [MXEvent modelFromJSON:editedEventDict];
-        
-        if (replaceEventDecryptionResult)
-        {
-            [editedEvent setClearData:replaceEventDecryptionResult];
-        }
     }
     
     return editedEvent;
@@ -857,11 +798,6 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
 
     newEvent = [MXEvent modelFromJSON:newEventDict];
     
-    if (self.isEncrypted)
-    {
-        [newEvent setClearData:[self decryptionResult]];
-    }
-    
     return newEvent;
 }
 
@@ -896,26 +832,8 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
             NSDictionary *info;
             MXJSONModelSetDictionary(info, self.content[@"info"]);
             
-            if (self.isEncrypted)
-            {
-                NSDictionary *file;
-                MXJSONModelSetDictionary(file, self.content[@"file"]);
-                
-                MXJSONModelSetString(mediaURL, file[@"url"]);
-                
-                NSDictionary *thubmnailFile;
-                MXJSONModelSetDictionary(thubmnailFile, info[@"thumbnail_file"]);
-                
-                if (thubmnailFile)
-                {
-                    MXJSONModelSetString(mediaThumbnailURL, thubmnailFile[@"url"]);
-                }
-            }
-            else
-            {
-                MXJSONModelSetString(mediaURL, self.content[@"url"]);
-                MXJSONModelSetString(mediaThumbnailURL, info[@"thumbnail_url"]);
-            }
+            MXJSONModelSetString(mediaURL, self.content[@"url"]);
+            MXJSONModelSetString(mediaThumbnailURL, info[@"thumbnail_url"]);
             
             if (mediaURL)
             {
@@ -931,16 +849,7 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
         {
             NSString *mediaURL;
             
-            if (self.isEncrypted)
-            {
-                NSDictionary *file;
-                MXJSONModelSetDictionary(file, self.content[@"file"]);
-                MXJSONModelSetString(mediaURL, file[@"url"]);
-            }
-            else
-            {
-                MXJSONModelSetString(mediaURL, self.content[@"url"]);
-            }
+            MXJSONModelSetString(mediaURL, self.content[@"url"]);
             
             if (mediaURL)
             {
@@ -956,26 +865,8 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
         NSDictionary *info;
         MXJSONModelSetDictionary(info, self.content[@"info"]);
         
-        if (self.isEncrypted)
-        {
-            NSDictionary *file;
-            MXJSONModelSetDictionary(file, self.content[@"file"]);
-            
-            MXJSONModelSetString(mediaURL, file[@"url"]);
-            
-            NSDictionary *thubmnailFile;
-            MXJSONModelSetDictionary(thubmnailFile, info[@"thumbnail_file"]);
-            
-            if (thubmnailFile)
-            {
-                MXJSONModelSetDictionary(mediaThumbnailURL, thubmnailFile[@"url"]);
-            }
-        }
-        else
-        {
-            MXJSONModelSetString(mediaURL, self.content[@"url"]);
-            MXJSONModelSetString(mediaThumbnailURL, info[@"thumbnail_url"]);
-        }
+        MXJSONModelSetString(mediaURL, self.content[@"url"]);
+        MXJSONModelSetString(mediaThumbnailURL, info[@"thumbnail_url"]);
         
         if (mediaURL)
         {
@@ -1010,207 +901,6 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
         return self.relatesTo.eventId;
     }
     return nil;
-}
-
-#pragma mark - Crypto
-- (BOOL)isEncrypted
-{
-    return (self.wireEventType == MXEventTypeRoomEncrypted);
-}
-
-- (void)setClearData:(MXEventDecryptionResult *)decryptionResult
-{
-    _clearEvent = nil;
-    
-    if (decryptionResult.error)
-    {
-        _decryptionError = decryptionResult.error;
-        return;
-    }
-    
-    if (decryptionResult.clearEvent)
-    {
-        NSDictionary *clearEventJSON, *clearEventJSONContent;
-        MXJSONModelSetDictionary(clearEventJSON, decryptionResult.clearEvent);
-        MXJSONModelSetDictionary(clearEventJSONContent, clearEventJSON[@"content"]);
-
-        if (clearEventJSONContent[kMXMessageContentKeyNewContent] && !_wireContent[kMXEventRelationRelatesToKey])
-        {
-            // If the event has been edited, use the new content
-            // This can be done only on client side
-            // TODO: Remove this with the coming update of MSC1849.
-            NSDictionary *clearEventJSONNewContent;
-            MXJSONModelSetDictionary(clearEventJSONNewContent, clearEventJSONContent[kMXMessageContentKeyNewContent]);
-            
-            if (clearEventJSONNewContent)
-            {
-                NSMutableDictionary *clearEventUpdatedJSON = [clearEventJSON mutableCopy];
-                clearEventUpdatedJSON[@"content"] = clearEventJSONNewContent;
-                clearEventJSON = clearEventUpdatedJSON;
-            }
-        }
-
-        NSDictionary *decryptionClearEventJSON;
-        NSDictionary *encryptedContentRelatesToJSON;
-        MXJSONModelSetDictionary(encryptedContentRelatesToJSON, _wireContent[kMXEventRelationRelatesToKey]);
-        
-        // Add "m.relates_to" data from e2e event to the unencrypted content event
-        if (encryptedContentRelatesToJSON)
-        {
-            NSMutableDictionary *decryptionClearEventUpdatedJSON = [clearEventJSON mutableCopy];
-            NSMutableDictionary *clearEventContentUpdatedJSON = [decryptionClearEventUpdatedJSON[@"content"] mutableCopy];
-            
-            clearEventContentUpdatedJSON[kMXEventRelationRelatesToKey] = encryptedContentRelatesToJSON;
-            decryptionClearEventUpdatedJSON[@"content"] = [clearEventContentUpdatedJSON copy];
-            decryptionClearEventJSON = [decryptionClearEventUpdatedJSON copy];
-        }
-        else
-        {
-            decryptionClearEventJSON = clearEventJSON;
-        }
-        
-        _clearEvent = [MXEvent modelFromJSON:decryptionClearEventJSON];
-    }
-
-    if (_clearEvent)
-    {
-        _clearEvent->senderCurve25519Key = decryptionResult.senderCurve25519Key;
-        _clearEvent->claimedEd25519Key = decryptionResult.claimedEd25519Key;
-        _clearEvent->forwardingCurve25519KeyChain = decryptionResult.forwardingCurve25519KeyChain ? decryptionResult.forwardingCurve25519KeyChain : @[];
-        _clearEvent.decryptionDecoration = decryptionResult.decoration;
-    }
-
-    // Notify only for events that are lately decrypted
-    BOOL notify = (_decryptionError != nil);
-
-    // Reset previous decryption error
-    _decryptionError = nil;
-
-    if (notify)
-    {
-        [[NSNotificationCenter defaultCenter] postNotificationName:kMXEventDidDecryptNotification object:self userInfo:nil];
-    }
-}
-
-- (NSString *)senderKey
-{
-    if (_clearEvent)
-    {
-        return _clearEvent->senderCurve25519Key;
-    }
-    else
-    {
-        return senderCurve25519Key;
-    }
-}
-
-- (NSDictionary *)keysClaimed
-{
-    NSDictionary *keysClaimed;
-    NSString *selfClaimedEd25519Key = self.claimedEd25519Key;
-    if (selfClaimedEd25519Key)
-    {
-        keysClaimed =  @{
-                         @"ed25519": selfClaimedEd25519Key
-                         };
-    }
-    return keysClaimed;
-}
-
-- (NSString *)claimedEd25519Key
-{
-    if (_clearEvent)
-    {
-        return _clearEvent->claimedEd25519Key;
-    }
-    else
-    {
-        return claimedEd25519Key;
-    }
-}
-
-- (NSArray<NSString *> *)forwardingCurve25519KeyChain
-{
-    if (_clearEvent)
-    {
-        return _clearEvent->forwardingCurve25519KeyChain;
-    }
-    else
-    {
-        return forwardingCurve25519KeyChain;
-    }
-}
-
-- (MXEncryptedContentFile*)getEncryptedThumbnailFile
-{
-    MXEncryptedContentFile *encryptedContentFile;
-    
-    NSDictionary *contentInfo;
-    MXJSONModelSetDictionary(contentInfo, self.content[@"info"]);
-    
-    if (contentInfo)
-    {
-        MXJSONModelSetMXJSONModel(encryptedContentFile, MXEncryptedContentFile, contentInfo[@"thumbnail_file"]);
-    }
-    
-    return encryptedContentFile;
-}
-
-- (MXEncryptedContentFile*)getEncryptedContentFile
-{
-    MXEncryptedContentFile *encryptedContentFile;
-    
-    MXJSONModelSetMXJSONModel(encryptedContentFile, MXEncryptedContentFile, self.content[@"file"]);
-    
-    return encryptedContentFile;
-}
-
-- (NSArray<MXEncryptedContentFile *>*)getEncryptedContentFiles
-{
-    NSMutableArray<MXEncryptedContentFile*> *encryptedContentFiles = [NSMutableArray new];
-    
-    MXEncryptedContentFile *contentFile = [self getEncryptedContentFile];
-    
-    if (contentFile)
-    {
-        [encryptedContentFiles addObject:contentFile];
-    }
-    
-    MXEncryptedContentFile *thumbnailFile = [self getEncryptedThumbnailFile];
-    
-    if (thumbnailFile)
-    {
-        [encryptedContentFiles addObject:thumbnailFile];
-    }
-    
-    return encryptedContentFiles;
-}
-
-- (MXEventDecryptionResult*)decryptionResult
-{
-    MXEventDecryptionResult *decryptionResult = [MXEventDecryptionResult new];
-    
-    if (_clearEvent)
-    {
-        decryptionResult.clearEvent = _clearEvent.JSONDictionary;
-        decryptionResult.senderCurve25519Key = _clearEvent->senderCurve25519Key;
-        decryptionResult.claimedEd25519Key = _clearEvent->claimedEd25519Key;
-        decryptionResult.forwardingCurve25519KeyChain = _clearEvent->forwardingCurve25519KeyChain;
-        decryptionResult.decoration = _clearEvent.decryptionDecoration;
-    }
-    
-    decryptionResult.error = _decryptionError;
-    
-    return decryptionResult;
-}
-
-- (MXEventDecryptionDecoration *)decryptionDecoration
-{
-    if (self.isEncrypted && _clearEvent)
-    {
-        return _clearEvent.decryptionDecoration;
-    }
-    return _decryptionDecoration;
 }
 
 #pragma mark - private
@@ -1341,14 +1031,7 @@ NSString *const kMXEventTypeStringCallNotifyUnstable = @"org.matrix.msc4075.call
 
 - (id)copyWithZone:(NSZone *)zone
 {
-    MXEvent *event = [MXEvent modelFromJSON:self.JSONDictionary];
-    
-    if (self.isEncrypted && self.clearEvent.JSONDictionary)
-    {
-        event->_clearEvent = [MXEvent modelFromJSON:self.clearEvent.JSONDictionary];
-    }
-    
-    return event;
+    return [MXEvent modelFromJSON:self.JSONDictionary];
 }
 
 @end

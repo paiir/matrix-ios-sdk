@@ -304,16 +304,8 @@ public class MXThreadEventTimeline: NSObject, MXEventTimeline {
     public func handleJoinedRoomSync(_ roomSync: MXRoomSync, onComplete: @escaping () -> Void) {
         let events = roomSync.timeline.events
         fixRoomId(inEvents: events)
-        let dispatchGroup = DispatchGroup()
 
-        if let session = thread.session {
-            dispatchGroup.enter()
-            session.decryptEvents(events, inTimeline: nil) { _ in
-                dispatchGroup.leave()
-            }
-        }
-
-        dispatchGroup.notify(queue: .main) {
+        DispatchQueue.main.async {
             events.forEach {
                 self.notifyListeners($0, direction: .forwards)
             }
@@ -380,37 +372,33 @@ public class MXThreadEventTimeline: NSObject, MXEventTimeline {
     private func processPaginationResponse(_ response: MXAggregationPaginatedResponse, direction: MXTimelineDirection) {
         MXLog.debug("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: \(response.chunk.count) messages from the server, direction: \(direction)")
 
-        decryptEvents(response.chunk) {
-            //  process chunk first
-            for event in response.chunk {
-                self.addEvent(event, direction: direction, fromStore: false)
-            }
+        //  process chunk first
+        for event in response.chunk {
+            self.addEvent(event, direction: direction, fromStore: false)
+        }
 
-            let updatePaginationInfo = {
-                switch direction {
-                case .backwards:
-                    self.backwardsPaginationToken = response.nextBatch
-                    self.hasReachedHomeServerBackwardsPaginationEnd = response.nextBatch == nil
-                    MXLog.debug("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: hasReachedHomeServerBackwardsPaginationEnd: \(self.hasReachedHomeServerBackwardsPaginationEnd)")
-                case .forwards:
-                    self.forwardsPaginationToken = response.nextBatch
-                    self.hasReachedHomeServerForwardsPaginationEnd = response.nextBatch == nil
-                    MXLog.debug("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: hasReachedHomeServerForwardsPaginationEnd: \(self.hasReachedHomeServerForwardsPaginationEnd)")
-                @unknown default:
-                    fatalError("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: Unknown direction")
-                }
+        let updatePaginationInfo = {
+            switch direction {
+            case .backwards:
+                self.backwardsPaginationToken = response.nextBatch
+                self.hasReachedHomeServerBackwardsPaginationEnd = response.nextBatch == nil
+                MXLog.debug("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: hasReachedHomeServerBackwardsPaginationEnd: \(self.hasReachedHomeServerBackwardsPaginationEnd)")
+            case .forwards:
+                self.forwardsPaginationToken = response.nextBatch
+                self.hasReachedHomeServerForwardsPaginationEnd = response.nextBatch == nil
+                MXLog.debug("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: hasReachedHomeServerForwardsPaginationEnd: \(self.hasReachedHomeServerForwardsPaginationEnd)")
+            @unknown default:
+                fatalError("[MXThreadEventTimeline][\(self.timelineId)] processPaginationResponse: Unknown direction")
             }
+        }
 
-            //  then process the root if there is no more messages in server
+        //  then process the root if there is no more messages in server
 
-            if let rootEvent = response.originalEvent, response.nextBatch == nil {
-                self.decryptEvents([rootEvent]) {
-                    self.addEvent(rootEvent, direction: direction, fromStore: false)
-                    updatePaginationInfo()
-                }
-            } else {
-                updatePaginationInfo()
-            }
+        if let rootEvent = response.originalEvent, response.nextBatch == nil {
+            self.addEvent(rootEvent, direction: direction, fromStore: false)
+            updatePaginationInfo()
+        } else {
+            updatePaginationInfo()
         }
     }
     
@@ -425,9 +413,7 @@ public class MXThreadEventTimeline: NSObject, MXEventTimeline {
             if let events = storeMessagesEnumerator.nextEventsBatch(numberOfItems, threadId: thread.id) {
                 MXLog.debug("[MXThreadEventTimeline][\(timelineId)] paginateFromStore: \(numberOfItems) requested, \(events.count) fetched for thread: \(thread.id)")
                 
-                decryptEvents(events) {
-                    completion(events)
-                }
+                completion(events)
             } else {
                 completion([])
             }
@@ -448,23 +434,6 @@ public class MXThreadEventTimeline: NSObject, MXEventTimeline {
             if !isLiveTimeline {
                 store.storeEvent(forRoom: thread.roomId, event: event, direction: direction)
             }
-        }
-    }
-    
-    private func decryptEvents(_ events: [MXEvent], newerThanTimestamp timestamp: UInt64 = 0, completion: @escaping () -> Void) {
-        let eventsToDecrypt: [MXEvent] = events.filter { $0.eventType == .roomEncrypted && $0.originServerTs > timestamp }
-        
-        if eventsToDecrypt.isEmpty {
-            completion()
-            return
-        }
-        
-        if let session = thread.session {
-            session.decryptEvents(eventsToDecrypt, inTimeline: timelineId, onComplete: { failedEvents in
-                completion()
-            })
-        } else {
-            completion()
         }
     }
     

@@ -54,8 +54,6 @@ NSString *const kCodingKeyOthers = @"others";
     {
         _eventId = event.eventId;
         _originServerTs = event.originServerTs;
-        _isEncrypted = event.isEncrypted;
-        _hasDecryptionError = event.decryptionError != nil;
         _sender = event.sender;
     }
     return self;

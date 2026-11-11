@@ -786,7 +786,6 @@ public class MXSpaceService: NSObject {
         roomSummary.displayName = spaceChildSummaryResponse.name
         roomSummary.topic = spaceChildSummaryResponse.topic
         roomSummary.avatar = spaceChildSummaryResponse.avatarUrl
-        roomSummary.isEncrypted = false
                                 
         return roomSummary
     }

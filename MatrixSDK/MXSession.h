@@ -30,7 +30,6 @@
 #import "MXStore.h"
 #import "MXNotificationCenter.h"
 #import "MXCallManager.h"
-#import "MXCrypto.h"
 #import "MXGroup.h"
 #import "MXError.h"
 #import "MXScanManager.h"
@@ -181,14 +180,6 @@ FOUNDATION_EXPORT NSString *const kMXSessionDidSyncNotification;
 FOUNDATION_EXPORT NSString *const kMXSessionInvitedRoomsDidChangeNotification;
 
 /**
- Posted when MXSession has receive a new to-device event.
-
- The passed userInfo dictionary contains:
- - `kMXSessionNotificationEventKey` the to-device MXEvent.
- */
-FOUNDATION_EXPORT NSString *const kMXSessionOnToDeviceEventNotification;
-
-/**
  Posted when MXSession has detected a change in the `ignoredUsers` property.
  
  The notification object is the concerned session (MXSession instance).
@@ -225,14 +216,6 @@ FOUNDATION_EXPORT NSString *const kMXSessionAccountDataDidChangeBreadcrumbsNotif
  */
 FOUNDATION_EXPORT NSString *const kMXSessionDidCorruptDataNotification;
 
-/**
- Posted when crypto data have been corrupted. User's device keys may be no
- more valid. The listener must make the user login out and in in order to be able
- to read and send readable crypted messages.
-
- The notification object is the id of the concerned user.
- */
-FOUNDATION_EXPORT NSString *const kMXSessionCryptoDidCorruptDataNotification;
 
 /**
  Posted when MXSession has detected a new invite to a group from the event stream.
@@ -456,12 +439,6 @@ FOUNDATION_EXPORT NSString *const kMXSessionNoRoomTag;
  Nil by default. It is created when [self enableVoIPWithCallStack:] is called
  */
 @property (nonatomic, readonly) MXCallManager *callManager;
-
-/**
- The module that manages E2E encryption.
- Nil if the feature is not enabled ('cryptoEnabled' property).
- */
-@property (nonatomic, readonly) id<MXCrypto> crypto;
 
 /**
  Antivirus scanner used to scan medias.
@@ -852,23 +829,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
 - (MXHTTPOperation*)leaveRoom:(NSString*)roomId
                       success:(void (^)(void))success
                       failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
-
-/**
- Determine if E2E can be enabled in a new room with a list users.
- 
- E2E will be adviced if all users have at least one device that supports
- encryption.
- 
- @param userIds the list of users;
- 
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
- 
- @return a MXHTTPOperation instance.
- */
-- (MXHTTPOperation*)canEnableE2EByDefaultInNewRoomWithUsers:(NSArray<NSString*>*)userIds
-                                                    success:(void (^)(BOOL canEnableE2E))success
-                                                    failure:(void (^)(NSError *error))failure;
 
 /**
  it will return if the room is marked unread by the user
@@ -1480,20 +1440,6 @@ typedef void (^MXOnBackgroundSyncFail)(NSError *error);
                                success:(void (^)(MXFilterJSONModel *filter))success
                                failure:(void (^)(NSError *error))failure;
 
-
-#pragma mark - Crypto
-
-/**
- Decrypt events asynchronously and update their data.
- 
- @param events the events to decrypt.
- @param timeline the id of the timeline where the events are decrypted. It is used
-        to prevent replay attack.
- @param onComplete the block called when the operations completes. It returns events that failed to decrypt.
- */
-- (void)decryptEvents:(NSArray<MXEvent*> *)events
-           inTimeline:(NSString*)timeline
-           onComplete:(void (^)(NSArray<MXEvent*> *failedEvents))onComplete;
 
 #pragma mark - Global events listeners
 /**

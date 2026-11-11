@@ -15,21 +15,50 @@
 //
 
 import XCTest
+import Realm
 @testable import MatrixSDK
 
 class MXLegacyCryptoCleanupTests: XCTestCase {
 
     private let userId = "@t:p"
 
+    /// Location the removed Rust crypto store used: `<app group or documents>/MXCryptoStore/<userId>`.
+    static func legacyCryptoMachineStoreURL(for userId: String) throws -> URL {
+        let container: URL
+        if let sharedContainerURL = FileManager.default.applicationGroupContainerURL() {
+            container = sharedContainerURL
+        } else {
+            container = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        }
+        return container
+            .appendingPathComponent("MXCryptoStore")
+            .appendingPathComponent(userId)
+    }
+
+    /// Location the removed Realm crypto store used: `<app group or default realm dir>/MXRealmCryptoStore`.
+    private func legacyRealmCryptoStoreFolderURL() throws -> URL {
+        if let sharedContainerURL = FileManager.default.applicationGroupContainerURL() {
+            return sharedContainerURL.appendingPathComponent("MXRealmCryptoStore")
+        }
+        return try XCTUnwrap(RLMRealmConfiguration.default().fileURL)
+            .deletingLastPathComponent()
+            .appendingPathComponent("MXRealmCryptoStore")
+    }
+
     override func tearDown() {
-        if let url = try? MXCryptoMachineStore.storeURL(for: userId) {
+        if let url = try? Self.legacyCryptoMachineStoreURL(for: userId) {
             try? FileManager.default.removeItem(at: url)
+        }
+        if let folder = try? legacyRealmCryptoStoreFolderURL() {
+            for name in ["\(userId).realm", "\(userId).realm.lock", "\(userId).readonly.realm"] {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
         super.tearDown()
     }
 
     func testDeleteStoreRemovesRealLayout() throws {
-        let storeURL = try MXCryptoMachineStore.storeURL(for: userId)
+        let storeURL = try Self.legacyCryptoMachineStoreURL(for: userId)
         try FileManager.default.createDirectory(at: storeURL, withIntermediateDirectories: true)
         let sqliteURL = storeURL.appendingPathComponent("matrix-sdk-crypto.sqlite3")
         XCTAssertTrue(FileManager.default.createFile(atPath: sqliteURL.path, contents: Data("db".utf8)))
@@ -38,6 +67,23 @@ class MXLegacyCryptoCleanupTests: XCTestCase {
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: sqliteURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: storeURL.path))
+        XCTAssertFalse(MXLegacyCryptoCleanup.deleteStoreIfPresent(for: userId))
+    }
+
+    func testDeleteStoreRemovesRealmCryptoStore() throws {
+        let folder = try legacyRealmCryptoStoreFolderURL()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let realmURLs = ["\(userId).realm", "\(userId).realm.lock", "\(userId).readonly.realm"]
+            .map { folder.appendingPathComponent($0) }
+        for url in realmURLs {
+            XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: Data("realm".utf8)))
+        }
+
+        XCTAssertTrue(MXLegacyCryptoCleanup.deleteStoreIfPresent(for: userId))
+
+        for url in realmURLs {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) must be deleted")
+        }
         XCTAssertFalse(MXLegacyCryptoCleanup.deleteStoreIfPresent(for: userId))
     }
 }

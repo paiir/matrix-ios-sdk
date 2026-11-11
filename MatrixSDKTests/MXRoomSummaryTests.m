@@ -19,7 +19,6 @@
 #import <XCTest/XCTest.h>
 
 #import "MatrixSDKTestsData.h"
-#import "MatrixSDKTestsE2EData.h"
 
 #import "MXMemoryStore.h"
 #import "MXFileStore.h"
@@ -40,7 +39,6 @@
 @interface MXRoomSummaryTests : XCTestCase <MXRoomSummaryUpdating, MXKeyProviderDelegate>
 {
     MatrixSDKTestsData *matrixSDKTestsData;
-    MatrixSDKTestsE2EData *matrixSDKTestsE2EData;
 
     id observer;
 
@@ -52,7 +50,6 @@
 @end
 
 NSString *testDelegateLastMessageString = @"The string I decider to render for this event";
-NSString *uisiString = @"The sender's device has not sent us the keys for this message.";
 
 
 @implementation MXRoomSummaryTests
@@ -62,7 +59,6 @@ NSString *uisiString = @"The sender's device has not sent us the keys for this m
     [super setUp];
 
     matrixSDKTestsData = [[MatrixSDKTestsData alloc] init];
-    matrixSDKTestsE2EData = [[MatrixSDKTestsE2EData alloc] initWithMatrixSDKTestsData:matrixSDKTestsData];
 }
 
 - (void)tearDown
@@ -135,30 +131,13 @@ NSString *uisiString = @"The sender's device has not sent us the keys for this m
         MXRoomSummaryUpdater *updater = [MXRoomSummaryUpdater roomSummaryUpdaterForSession:session];
         updated = [updater session:session updateRoomSummary:summary withLastEvent:event eventState:eventState roomState:roomState];
     }
-    else if ([self.description containsString:@"testDoNotStoreDecryptedData"]
-             || [self.description containsString:@"testEncryptedLastMessageEvent"]
-             || [self.description containsString:@"testNotificationCountUpdate"])
+    else if ([self.description containsString:@"testNotificationCountUpdate"])
     {
         // Do a classic update
         MXRoomSummaryUpdater *updater = [MXRoomSummaryUpdater roomSummaryUpdaterForSession:session];
         updated = [updater session:session updateRoomSummary:summary withLastEvent:event eventState:eventState roomState:roomState];
 
         summary.lastMessage.text = event.content[kMXMessageBodyKey];
-    }
-    else if ([self.description containsString:@"testLateRoomKey"])
-    {
-        // Do a classic update
-        MXRoomSummaryUpdater *updater = [MXRoomSummaryUpdater roomSummaryUpdaterForSession:session];
-        updated = [updater session:session updateRoomSummary:summary withLastEvent:event eventState:eventState roomState:roomState];
-
-        if (event.eventType == MXEventTypeRoomEncrypted)
-        {
-            summary.lastMessage.text = uisiString;
-        }
-        else
-        {
-            summary.lastMessage.text = event.content[kMXMessageBodyKey];
-        }
     }
     else
     {
@@ -1112,219 +1091,6 @@ NSString *uisiString = @"The sender's device has not sent us the keys for this m
         }];
 
         [room setName:displayName success:nil failure:^(NSError *error) {
-            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-            [expectation fulfill];
-        }];
-    }];
-}
-
-
-#pragma mark - Tests with encryption
-
-- (void)testDoNotStoreDecryptedData
-{
-    // We need a to provide a key to encrypt last message
-    [MXKeyProvider sharedInstance].delegate = self;
-    
-    // Test it on a permanent store
-    [matrixSDKTestsE2EData doE2ETestWithAliceInARoom:self
-                                            andStore:[[MXFileStore alloc] init]
-                                         readyToTest:^(MXSession *aliceSession, NSString *roomId, XCTestExpectation *expectation) {
-
-        aliceSession.roomSummaryUpdateDelegate = self;
-
-        NSString *message = @"new message";
-
-        MXRoom *room = [aliceSession roomWithRoomId:roomId];
-        MXRoomSummary *summary = room.summary;
-
-        __block NSString *lastMessageEventId;
-        MXEvent *localEcho;
-
-        observer = [[NSNotificationCenter defaultCenter] addObserverForName:kMXRoomSummaryDidChangeNotification object:summary queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-
-            [aliceSession eventWithEventId:summary.lastMessage.eventId
-                                    inRoom:room.roomId
-                                   success:^(MXEvent *event) {
-
-                XCTAssert(event);
-                XCTAssertFalse(event.isLocalEvent);
-                XCTAssertEqual(event.sentState, MXEventSentStateSent);
-
-                XCTAssert(event.isEncrypted);
-
-                XCTAssertEqualObjects(summary.lastMessage.eventId, lastMessageEventId);
-                XCTAssertEqualObjects(summary.lastMessage.text, message);
-                XCTAssert(summary.lastMessage.isEncrypted);
-
-                XCTAssert(event.isEncrypted);
-                XCTAssert(summary.isEncrypted);
-
-                // Use dispatch_async for not closing the session in the middle of stg
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-
-                    // Close the session
-                    MXRestClient *aliceRestClient = aliceSession.matrixRestClient;
-                    [aliceSession close];
-
-                    // And check the store
-                    id<MXStore> store = [[MXFileStore alloc] init];
-                    [store openWithCredentials:aliceRestClient.credentials onComplete:^{
-
-                        // A hack to directly read the file built by MXFileStore
-                        #pragma clang diagnostic push
-                        #pragma clang diagnostic ignored "-Wundeclared-selector"
-                        NSString *roomSummaryFile = [store performSelector:@selector(summaryFileForRoom:forBackup:) withObject:roomId withObject:NSNull.null];
-                        #pragma clang diagnostic pop
-                        XCTAssert(roomSummaryFile.length);
-                        XCTAssertGreaterThan(roomSummaryFile.length, 0);
-                        [store close];
-
-                        NSData *roomSummaryFileData = [[NSData alloc] initWithContentsOfFile:roomSummaryFile];
-                        XCTAssertGreaterThan(roomSummaryFileData.length, 0);
-
-                        NSData *pattern = [lastMessageEventId dataUsingEncoding:NSUTF8StringEncoding];
-                        NSRange range = [roomSummaryFileData rangeOfData:pattern options:0 range:NSMakeRange(0, roomSummaryFileData.length)];
-                        XCTAssertNotEqual(range.location, NSNotFound, @"We must find the event id in this file. Else this test is not valid");
-
-                        pattern = [message dataUsingEncoding:NSUTF8StringEncoding];
-                        range = [roomSummaryFileData rangeOfData:pattern options:0 range:NSMakeRange(0, roomSummaryFileData.length)];
-                        XCTAssertEqual(range.location, NSNotFound, @"We must not stored decrypted data");
-
-
-                        // Then reopen a session on this store
-                        MXSession *aliceSession2 = [[MXSession alloc] initWithMatrixRestClient:aliceRestClient];
-                        [matrixSDKTestsData retain:aliceSession2];
-                        [aliceSession2 setStore:[[MXFileStore alloc] init] success:^{
-
-                            [aliceSession2 start:^{
-                                id<MXRoomSummaryProtocol> summary2 = [aliceSession2.store.roomSummaryStore summaryOfRoom:roomId];
-
-                                XCTAssert(summary2.isEncrypted);
-                                XCTAssertEqualObjects(summary2.lastMessage.eventId, lastMessageEventId);
-                                XCTAssert(summary.lastMessage.isEncrypted);
-                                XCTAssertEqualObjects(summary2.lastMessage.text, message, @"Once the session is started, the message should be decrypted (in memory)");
-
-                                XCTAssertNil(summary2.lastMessage.attributedText, @"We did not stored an attributed string");
-                                XCTAssertEqual(summary2.lastMessage.others.count, 0, @"We did not stored any others");
-
-                                [expectation fulfill];
-
-                            } failure:^(NSError *error) {
-                                XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                                [expectation fulfill];
-                            }];
-
-                        } failure:^(NSError *error) {
-                            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                            [expectation fulfill];
-                        }];
-                        
-                    } failure:^(NSError *error) {
-                        XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                        [expectation fulfill];
-                    }];
-                });
-                
-            } failure:^(NSError *error) {
-                XCTFail(@"Cannot set up initial test conditions - error: %@", error);
-                [expectation fulfill];
-            }];
-        }];
-
-        [room sendTextMessage:message formattedText:nil threadId:nil localEcho:&localEcho success:^(NSString *eventId) {
-            lastMessageEventId = eventId;
-        } failure:^(NSError *error) {
-            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-            [expectation fulfill];
-        }];
-    }];
-}
-
-- (void)testEncryptedLastMessageEvent
-{
-    // Test it on a permanent store
-    [matrixSDKTestsE2EData doE2ETestWithAliceInARoom:self andStore:[[MXFileStore alloc] init] readyToTest:^(MXSession *aliceSession, NSString *roomId, XCTestExpectation *expectation) {
-
-        aliceSession.roomSummaryUpdateDelegate = self;
-
-        NSString *message = @"new message";
-
-        MXRoom *room = [aliceSession roomWithRoomId:roomId];
-        MXRoomSummary *summary = room.summary;
-
-        __block NSString *lastMessageEventId;
-        MXEvent *localEcho;
-
-        observer = [[NSNotificationCenter defaultCenter] addObserverForName:kMXRoomSummaryDidChangeNotification object:summary queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-
-            [aliceSession eventWithEventId:summary.lastMessage.eventId
-                                    inRoom:room.roomId
-                                   success:^(MXEvent *event) {
-
-                XCTAssert(event);
-                XCTAssertEqualObjects(event.eventId, lastMessageEventId);
-                XCTAssert(event.clearEvent, @"The event must have been decrypted by MXRoomSummary.lastMessageEvent");
-                XCTAssertEqual(event.eventType, MXEventTypeRoomMessage);
-                XCTAssertEqualObjects(event.content[kMXMessageBodyKey], message);
-
-                // Use dispatch_async for not closing the session in the middle of stg
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-
-                    // Close the session
-                    MXRestClient *aliceRestClient = aliceSession.matrixRestClient;
-                    [aliceSession close];
-
-                    // Then reopen a session
-                    MXSession *aliceSession2 = [[MXSession alloc] initWithMatrixRestClient:aliceRestClient];
-                    [matrixSDKTestsData retain:aliceSession2];
-                    [aliceSession2 setStore:[[MXFileStore alloc] init] success:^{
-
-                        [aliceSession2 start:^{
-
-                            MXRoomSummary *summary2 = [aliceSession2 roomSummaryWithRoomId:roomId];
-
-                            XCTAssert(summary2.isEncrypted);
-                            XCTAssertEqualObjects(summary2.lastMessage.text, message, @"Once the session is started, the message should be decrypted (in memory)");
-                            
-                            [aliceSession2 eventWithEventId:summary2.lastMessage.eventId
-                                                    inRoom:room.roomId
-                                                   success:^(MXEvent *event2) {
-                                
-                                XCTAssert(event2);
-                                XCTAssertEqualObjects(event2.eventId, lastMessageEventId);
-                                XCTAssert(event2.clearEvent, @"The event must have been decrypted by MXRoomSummary.lastMessageEvent");
-                                XCTAssertEqual(event2.eventType, MXEventTypeRoomMessage);
-                                XCTAssertEqualObjects(event2.content[kMXMessageBodyKey], message);
-
-                                [expectation fulfill];
-                                
-                            } failure:^(NSError *error) {
-                                XCTFail(@"Cannot set up initial test conditions - error: %@", error);
-                                [expectation fulfill];
-                            }];
-
-                        } failure:^(NSError *error) {
-                            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                            [expectation fulfill];
-                        }];
-
-                    } failure:^(NSError *error) {
-                        XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                        [expectation fulfill];
-                    }];
-                });
-                
-            } failure:^(NSError *error) {
-                XCTFail(@"Cannot set up initial test conditions - error: %@", error);
-                [expectation fulfill];
-            }];
-            
-        }];
-
-        [room sendTextMessage:message formattedText:nil threadId:nil localEcho:&localEcho success:^(NSString *eventId) {
-            lastMessageEventId = eventId;
-        } failure:^(NSError *error) {
             XCTFail(@"Cannot set up intial test conditions - error: %@", error);
             [expectation fulfill];
         }];

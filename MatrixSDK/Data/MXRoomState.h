@@ -154,16 +154,6 @@ Use MXRoomSummary.displayname to get a computed room display name.
 @property (nonatomic, readonly) NSArray<NSString*> *pinnedEvents;
 
 /**
- Indicate whether encryption is enabled for this room.
- */
-@property (nonatomic, readonly) BOOL isEncrypted;
-
-/**
- If any the encryption algorithm used in this room.
- */
-@property (nonatomic, readonly) NSString *encryptionAlgorithm;
-
-/**
  Indicate whether this room is obsolete (had a `m.room.tombstone` state event type).
  */
 @property (nonatomic, readonly) BOOL isObsolete;

@@ -32,7 +32,6 @@ struct PollBuilder {
         poll.id = pollStartEvent.eventId
         poll.startDate = Date(timeIntervalSince1970: Double(pollStartEvent.originServerTs) / 1000)
         poll.hasBeenEdited = hasBeenEdited
-        poll.hasDecryptionError = events.contains(where: { $0.isEncrypted && $0.clear == nil })
         
         poll.text = pollStartEventContent.question
         poll.maxAllowedSelections = max(1, pollStartEventContent.maxSelections.uintValue)

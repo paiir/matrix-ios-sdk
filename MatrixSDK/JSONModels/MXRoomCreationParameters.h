@@ -17,7 +17,6 @@
 #import <Foundation/Foundation.h>
 
 #import "MXEnumConstants.h"
-#import "MXInvite3PID.h"
 
 #import "MXRoomPowerLevels.h"
 
@@ -48,11 +47,8 @@ NS_ASSUME_NONNULL_BEGIN
 // everyone in the list to the newly created room.
 @property (nonatomic, nullable) NSArray<NSString*> *inviteArray;
 
-// A list of objects representing third party IDs to invite into the room.
-@property (nonatomic, nullable) NSArray<MXInvite3PID*> *invite3PIDArray;
-
 // This flag makes the server set the is_direct flag on the m.room.member events
-// sent to the users in invite and invite_3pid. NO by default.
+// sent to the users in invite. NO by default.
 @property (nonatomic) BOOL isDirect;
 
 // Convenience parameter for setting various default state events based on a preset.
@@ -89,8 +85,6 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MXRoomCreationParameters ()
 
 + (instancetype)parametersForDirectRoomWithUser:(NSString*)userId;
-
-+ (NSDictionary*)initialStateEventForEncryptionWithAlgorithm:(NSString*)algorithm;
 
 + (NSDictionary *)creationContentForVirtualRoomWithNativeRoomId:(NSString *)roomId;
 

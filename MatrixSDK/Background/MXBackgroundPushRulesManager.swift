@@ -123,8 +123,7 @@ import Foundation
             .roomMemberCount: memberCountConditionChecker,
             .senderNotificationPermission: permissionConditionChecker
         ]
-        // getting the unencrypted event if present or fallback
-        let eventDictionary = (event.clear ?? event).jsonDictionary()
+        let eventDictionary = event.jsonDictionary()
         let equivalentCondition = MXPushRuleCondition()
         
         for rule in flatRules.filter({ $0.enabled }) {

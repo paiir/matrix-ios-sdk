@@ -27,7 +27,6 @@
 #import <Cocoa/Cocoa.h>
 #endif
 
-@class MXEncryptedContentFile;
 @class MXScanManager;
 
 /**
@@ -260,34 +259,6 @@ extern NSString *const kMXMediaManagerDefaultCacheFolder;
                                              withMethod:(MXThumbnailingMethod)thumbnailingMethod
                                                 success:(void (^)(NSString *outputFilePath))success
                                                 failure:(void (^)(NSError *error))failure;
-
-/**
- Download encrypted data from the Matrix Content repository.
- 
- @param encryptedContentFile the encrypted Matrix Content details.
- @param mimeType the media mime type.
- @param folder the cache folder to use (may be nil). kMXMediaManagerDefaultCacheFolder is used by default.
- @param success a block called when the download succeeds. This block gets the path of the resulting file.
- @param failure a block called when the download fails
- @return a media loader in order to let the user cancel this action.
- */
-- (MXMediaLoader*)downloadEncryptedMediaFromMatrixContentFile:(MXEncryptedContentFile *)encryptedContentFile
-                                                     mimeType:(NSString *)mimeType
-                                                     inFolder:(NSString *)folder
-                                                      success:(void (^)(NSString *outputFilePath))success
-                                                      failure:(void (^)(NSError *error))failure;
-
-/**
- Download encrypted data from the Matrix Content repository.
- 
- @param encryptedContentFile the encrypted Matrix Content details.
- @param mimeType the media mime type.
- @param folder the cache folder to use (may be nil). kMXMediaManagerDefaultCacheFolder is used by default.
- @return a media loader in order to let the user cancel this action.
- */
-- (MXMediaLoader*)downloadEncryptedMediaFromMatrixContentFile:(MXEncryptedContentFile *)encryptedContentFile
-                                                     mimeType:(NSString *)mimeType
-                                                     inFolder:(NSString *)folder;
 
 /**
  Check whether a download is already running with a specific download identifier.

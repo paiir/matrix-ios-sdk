@@ -19,18 +19,15 @@ import XCTest
 class MXThreadsNotificationCountTests: XCTestCase {
     
     private var testData: MatrixSDKTestsData!
-    private var e2eTestData: MatrixSDKTestsE2EData!
 
     override func setUp() {
         super.setUp()
         testData = MatrixSDKTestsData()
-        e2eTestData = MatrixSDKTestsE2EData(matrixSDKTestsData: testData)
         MXSDKOptions.sharedInstance().enableThreads = true
     }
 
     override func tearDown() {
         testData = nil
-        e2eTestData = nil
         super.tearDown()
     }
 

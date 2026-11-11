@@ -217,7 +217,6 @@ public class MXCoreDataRoomSummaryStore: NSObject {
         let entityNames: [String] = [
             MXRoomSummaryMO.entityName,
             MXRoomLastMessageMO.entityName,
-            MXUsersTrustLevelSummaryMO.entityName,
             MXRoomMembersCountMO.entityName
         ]
         

@@ -66,14 +66,6 @@ public enum MXRoomInvitee: Equatable, Hashable {
     
     /// Invite a user by username
     case userId(String)
-    
-    /// Invite a user by email
-    case email(String)
-    
-    /// Invite a user using a third-party mechanism.
-    /// `method` is the method to use, eg. "email".
-    /// `address` is the address of the user.
-    case thirdPartyId(MX3PID)
 }
 
 
@@ -933,11 +925,6 @@ public extension MXRestClient {
     /**
      Invite a user to a room.
      
-     A user can be invited one of three ways:
-     1. By their user ID
-     2. By their email address
-     3. By a third party
-     
      The `invitation` parameter specifies how this user should be reached.
      
      - parameters:
@@ -952,10 +939,6 @@ public extension MXRestClient {
         switch invitation {
         case .userId(let userId):
             return __inviteUser(userId, toRoom: roomId, success: currySuccess(completion), failure: curryFailure(completion))
-        case .email(let emailAddress):
-            return __inviteUser(byEmail: emailAddress, toRoom: roomId, success: currySuccess(completion), failure: curryFailure(completion))
-        case .thirdPartyId(let descriptor):
-            return __invite(byThreePid: descriptor.medium.identifier, address: descriptor.address, toRoom: roomId, success: currySuccess(completion), failure: curryFailure(completion))
         }
     }
     
@@ -1484,25 +1467,6 @@ public extension MXRestClient {
     }
     
     /**
-     Link an authenticated 3rd party id to the Matrix user.
-
-     This API is deprecated, and you should instead use `addThirdPartyIdentifierOnly`
-     for homeservers that support it.
-     
-     - parameters:
-        - sid: the id provided during the 3PID validation session (MXRestClient.requestEmailValidation).
-        - clientSecret: the same secret key used in the validation session.
-        - bind: whether the homeserver should also bind this third party identifier to the account's Matrix ID with the identity server.
-        - completion: A block object called when the operation completes.
-        - response:  Indicates whether the operation was successful.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func addThirdPartyIdentifier(_ sid: String, clientSecret: String, bind: Bool, completion: @escaping (_ response: MXResponse<Void>) -> Void) -> MXHTTPOperation {
-        return __add3PID(sid, clientSecret: clientSecret, bind: bind, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-
-    /**
      Add a 3PID to your homeserver account.
 
      This API does not use an identity server, as the homeserver is expected to
@@ -1552,44 +1516,6 @@ public extension MXRestClient {
         return __threePIDs(currySuccess(completion), failure: curryFailure(completion))
     }
 
-    /**
-     Bind a 3PID for discovery onto an identity server via the homeserver.
-
-     The identity server handles 3PID ownership validation and the homeserver records
-     the new binding to track where all 3PIDs for the account are bound.
-
-     You can check whether a homeserver supports this API via
-     `doesServerSupportSeparateAddAndBind`.
-
-     - parameters:
-     - sid: the session id provided during the 3PID validation session.
-     - clientSecret: the same secret key used in the validation session.
-     - completion: A block object called when the operation completes.
-     - response:  Indicates whether the operation was successful.
-
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func bind3Pid(withSessionId sid: String, clientSecret: String, completion: @escaping (_ response: MXResponse<Void>) -> Void) -> MXHTTPOperation {
-        return __bind3Pid(withSessionId: sid, clientSecret: clientSecret, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-
-    /**
-     Unbind a 3PID for discovery on an identity server via the homeserver.
-
-     - parameters:
-     - address: the 3rd party id.
-     - medium: medium the type of the 3rd party id.
-     - completion: A block object called when the operation completes.
-     - response:  Indicates whether the operation was successful.
-
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func unbind3Pid(withAddress address: String, medium: String, completion: @escaping (_ response: MXResponse<Void>) -> Void) -> MXHTTPOperation {
-        return __unbind3Pid(withAddress: address, medium: medium, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-
-
-    
     // MARK: - Presence operations
     
     
@@ -1813,76 +1739,6 @@ public extension MXRestClient {
         return __search(parameters, nextBatch: nextBatch, success: currySuccess(completion), failure: curryFailure(completion))
     }
     
-    
-    
-    // MARK: - Crypto
-    
-    /**
-     Upload device and/or one-time keys.
-     
-     - parameters:
-        - deviceKeys: the device keys to send.
-        - oneTimeKeys: the one-time keys to send.
-        - fallbackKeys: the fallback keys to send
-        - completion: A block object called when the operation completes.
-        - response: Provides information about the keys on success.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func uploadKeys(_ deviceKeys: [String: Any]?, oneTimeKeys: [String: Any]?, fallbackKeys: [String: Any]?, forDevice deviceId: String? = nil, completion: @escaping (_ response: MXResponse<MXKeysUploadResponse>) -> Void) -> MXHTTPOperation {
-        return __uploadKeys(deviceKeys, oneTimeKeys: oneTimeKeys, fallbackKeys: fallbackKeys, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-    
-    /**
-     Download device keys.
-     
-     - parameters:
-        - userIds: list of users to get keys for.
-        - token: sync token to pass in the query request, to help the HS give the most recent results. It can be nil.
-        - completion: A block object called when the operation completes.
-        - response: Provides information about the keys on success.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func downloadKeys(forUsers userIds: [String], token: String? = nil, completion: @escaping (_ response: MXResponse<MXKeysQueryResponse>) -> Void) -> MXHTTPOperation {
-        return __downloadKeys(forUsers: userIds, token: token, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-    
-    @nonobjc @discardableResult func downloadKeysRaw(forUsers userIds: [String], token: String? = nil, completion: @escaping (_ response: MXResponse<MXKeysQueryResponseRaw>) -> Void) -> MXHTTPOperation {
-        return __downloadKeysRaw(forUsers: userIds, token: token, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-    
-    
-    /**
-     Claim one-time keys.
-     
-     - parameters:
-        - usersDevices: a list of users, devices and key types to retrieve keys for.
-        - completion: A block object called when the operation completes.
-        - response: Provides information about the keys on success.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func claimOneTimeKeys(for usersDevices: MXUsersDevicesMap<NSString>, completion: @escaping (_ response: MXResponse<MXKeysClaimResponse>) -> Void) -> MXHTTPOperation {
-        return __claimOneTimeKeys(forUsersDevices: usersDevices, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-    
-    
-    // MARK: - Direct-to-device messaging
-    
-    /**
-     Send an event to a specific list of devices
-     
-     - paramaeters:
-        - payload: Payload with `eventType` and `contentMap` to be sent
-        - completion: A block object called when the operation completes.
-        - response: Indicates whether the operation was successful.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func sendDirectToDevice(payload: MXToDevicePayload, completion: @escaping (_ response: MXResponse<Void>) -> Void) -> MXHTTPOperation {
-        return __send(toDevice: payload, success: currySuccess(completion), failure: curryFailure(completion))
-    }
     
     
     // MARK: - Device Management

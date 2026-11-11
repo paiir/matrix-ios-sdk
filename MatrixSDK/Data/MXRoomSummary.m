@@ -34,23 +34,8 @@
 #import <Security/Security.h>
 #import <CommonCrypto/CommonCryptor.h>
 
-/**
- RoomEncryptionTrustLevel represents the room members trust level in an encrypted room.
- */
-typedef NS_ENUM(NSUInteger, MXRoomSummaryNextTrustComputation) {
-    MXRoomSummaryNextTrustComputationNone,
-    MXRoomSummaryNextTrustComputationPending,
-    MXRoomSummaryNextTrustComputationPendingWithForceDownload,
-};
-
-
 NSString *const kMXRoomSummaryDidChangeNotification = @"kMXRoomSummaryDidChangeNotification";
 NSUInteger const MXRoomSummaryPaginationChunkSize = 50;
-
-/**
- Time to wait before refreshing trust when a change has been detected.
- */
-static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
 
 
 @interface MXRoomSummary ()
@@ -63,8 +48,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
 
     // The listener to edits in the room.
     id eventEditsListener;
-    
-    MXRoomSummaryNextTrustComputation nextTrustComputation;
 }
 
 @property (nonatomic, readwrite) MXSpaceChildInfo *spaceChildInfo;
@@ -83,7 +66,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
     if (self)
     {
         updatedWithStateEvents = NO;
-        nextTrustComputation = MXRoomSummaryNextTrustComputationNone;
     }
     return self;
 }
@@ -256,8 +238,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
     _hiddenFromUser = summary.hiddenFromUser;
     _storedHash = summary.storedHash;
     _lastMessage = summary.lastMessage;
-    _isEncrypted = summary.isEncrypted;
-    _trust = summary.trust;
     _localUnreadEventCount = summary.localUnreadEventCount;
     _notificationCount = summary.notificationCount;
     _highlightCount = summary.highlightCount;
@@ -546,177 +526,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
 }
 
 
-#pragma mark - Trust management
-
-- (void)enableTrustTracking:(BOOL)enable
-{
-    if (enable)
-    {
-        if (!_isEncrypted || _trust)
-        {
-            // Not applicable or already enabled
-            return;
-        }
-        
-        MXLogDebug(@"[MXRoomSummary] enableTrustTracking: YES");
-        
-        // Bootstrap trust computation
-        [self registerTrustLevelDidChangeNotifications];
-        [self triggerComputeTrust:YES];
-    }
-    else
-    {
-        MXLogDebug(@"[MXRoomSummary] enableTrustTracking: NO");
-        [self unregisterTrustLevelDidChangeNotifications];
-        _trust = nil;
-    }
-}
-
-- (void)setIsEncrypted:(BOOL)isEncrypted
-{
-    // This should never happen
-    if (_isEncrypted && !isEncrypted)
-    {
-        MXLogErrorDetails(@"[MXRoomSummary] setIsEncrypted: Attempt to reset isEncrypted for room. Ignote it", @{
-            @"room_id": self.roomId ?: @"unknown"
-        });
-        return;
-    }
-    
-    _isEncrypted = isEncrypted;
-    
-    if (_isEncrypted && [MXSDKOptions sharedInstance].computeE2ERoomSummaryTrust)
-    {
-        [self bootstrapTrustLevelComputation];
-    }
-}
-
-- (void)setMembersCount:(MXRoomMembersCount *)membersCount
-{
-    _membersCount = membersCount;
-    
-    // Update trust if we computed it
-    if (_trust)
-    {
-        [self triggerComputeTrust:YES];
-    }
-}
-
-- (void)bootstrapTrustLevelComputation
-{
-    // Bootstrap trust computation
-    [self registerTrustLevelDidChangeNotifications];
-    
-    if (!self.trust)
-    {
-        [self triggerComputeTrust:YES];
-    }
-}
-
-- (void)registerTrustLevelDidChangeNotifications
-{
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceInfoTrustLevelDidChange:) name:MXDeviceInfoTrustLevelDidChangeNotification object:nil];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(crossSigningInfoTrustLevelDidChange:) name:MXCrossSigningInfoTrustLevelDidChangeNotification object:nil];
-}
-
-- (void)unregisterTrustLevelDidChangeNotifications
-{
-    [[NSNotificationCenter defaultCenter] removeObserver:self name:MXDeviceInfoTrustLevelDidChangeNotification object:nil];
-    [[NSNotificationCenter defaultCenter] removeObserver:self name:MXCrossSigningInfoTrustLevelDidChangeNotification object:nil];
-}
-
-- (void)deviceInfoTrustLevelDidChange:(NSNotification*)notification
-{
-    MXDeviceInfo *deviceInfo = notification.object;
-    
-    NSString *userId = deviceInfo.userId;
-    if (userId)
-    {
-        [self encryptionTrustLevelDidChangeRelatedToUserId:userId];
-    }
-}
-
-- (void)crossSigningInfoTrustLevelDidChange:(NSNotification*)notification
-{
-    MXCrossSigningInfo *crossSigningInfo = notification.object;
-    
-    NSString *userId = crossSigningInfo.userId;
-    if (userId)
-    {
-        [self encryptionTrustLevelDidChangeRelatedToUserId:userId];
-    }
-}
-
-- (void)encryptionTrustLevelDidChangeRelatedToUserId:(NSString*)userId
-{
-    [self.room members:^(MXRoomMembers *roomMembers) {
-        MXRoomMember *roomMember = [roomMembers memberWithUserId:userId];
-        
-        // If user belongs to the room refresh the trust level
-        if (roomMember)
-        {
-            [self triggerComputeTrust:NO];
-        }
-        
-    } failure:^(NSError *error) {
-        MXLogDebug(@"[MXRoomSummary] trustLevelDidChangeRelatedToUserId fails to retrieve room members");
-    }];
-}
-
-- (void)triggerComputeTrust:(BOOL)forceDownload
-{
-    // Decide what to do
-    if (nextTrustComputation == MXRoomSummaryNextTrustComputationNone)
-    {
-        nextTrustComputation = forceDownload ? MXRoomSummaryNextTrustComputationPendingWithForceDownload
-        : MXRoomSummaryNextTrustComputationPending;
-    }
-    else
-    {
-        if (forceDownload)
-        {
-            nextTrustComputation = MXRoomSummaryNextTrustComputationPendingWithForceDownload;
-        }
-        
-        // Skip this request. Wait for the current one to finish
-        MXLogDebug(@"[MXRoomSummary] triggerComputeTrust: Skip it. A request is pending");
-        return;
-    }
-    
-    // TODO: To improve
-    // This delay allows to gather multiple changes that occured in a room
-    // and make only computation and request
-    MXWeakify(self);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kMXRoomSummaryTrustComputationDelayMs * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        MXStrongifyAndReturnIfNil(self);
-
-        BOOL forceDownload = (self->nextTrustComputation == MXRoomSummaryNextTrustComputationPendingWithForceDownload);
-        self->nextTrustComputation = MXRoomSummaryNextTrustComputationNone;
-
-        if (self.mxSession.state == MXSessionStateRunning)
-        {
-            [self computeTrust:forceDownload];
-        }
-        else
-        {
-            [self triggerComputeTrust:forceDownload];
-        }
-    });
-}
-
-- (void)computeTrust:(BOOL)forceDownload
-{
-    [self.room membersTrustLevelSummaryWithForceDownload:forceDownload success:^(MXUsersTrustLevelSummary *usersTrustLevelSummary) {
-        
-        self.trust = usersTrustLevelSummary;
-        [self save:YES];
-        
-    } failure:^(NSError *error) {
-        MXLogDebug(@"[MXRoomSummary] computeTrust: fails to retrieve room members trusted progress");
-    }];
-}
-
-
 #pragma mark - Others
 
 - (BOOL)isDirect
@@ -981,8 +790,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
         _isConferenceUserRoom = [(NSNumber*)[aDecoder decodeObjectForKey:@"isConferenceUserRoom"] boolValue];
 
         _others = [aDecoder decodeObjectForKey:@"others"];
-        _isEncrypted = [aDecoder decodeBoolForKey:@"isEncrypted"];
-        _trust = [aDecoder decodeObjectForKey:@"trust"];
         _localUnreadEventCount = (NSUInteger)[aDecoder decodeIntegerForKey:@"localUnreadEventCount"];
         _notificationCount = (NSUInteger)[aDecoder decodeIntegerForKey:@"notificationCount"];
         _highlightCount = (NSUInteger)[aDecoder decodeIntegerForKey:@"highlightCount"];
@@ -999,17 +806,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
         _favoriteTagOrder = [aDecoder decodeObjectForKey:@"favoriteTagOrder"];
         _parentSpaceIds = [aDecoder decodeObjectForKey:@"parentSpaceIds"];
         _userIdsSharingLiveBeacon = [aDecoder decodeObjectForKey:@"userIdsSharingLiveBeacon"];
-        
-        // Compute the trust if asked to do it automatically
-        // or maintain its computation it has been already calcutated
-        if (_isEncrypted
-            && ([MXSDKOptions sharedInstance].computeE2ERoomSummaryTrust
-                || _trust))
-        {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self bootstrapTrustLevelComputation];
-            });
-        }
     }
     return self;
 }
@@ -1030,11 +826,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
     [aCoder encodeObject:@(_isConferenceUserRoom) forKey:@"isConferenceUserRoom"];
 
     [aCoder encodeObject:_others forKey:@"others"];
-    [aCoder encodeBool:_isEncrypted forKey:@"isEncrypted"];
-    if (_trust)
-    {
-        [aCoder encodeObject:_trust forKey:@"trust"];
-    }
     [aCoder encodeInteger:(NSInteger)_localUnreadEventCount forKey:@"localUnreadEventCount"];
     [aCoder encodeInteger:(NSInteger)_notificationCount forKey:@"notificationCount"];
     [aCoder encodeInteger:(NSInteger)_highlightCount forKey:@"highlightCount"];
@@ -1076,8 +867,6 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
     result = prime * result + [_aliases hash];
     result = prime * result + _membership;
     result = prime * result + _membershipTransitionState;
-    result = prime * result + _isEncrypted;
-    result = prime * result + [_trust hash];
     result = prime * result + _localUnreadEventCount;
     result = prime * result + _notificationCount;
     result = prime * result + _highlightCount;
@@ -1156,14 +945,7 @@ static NSUInteger const kMXRoomSummaryTrustComputationDelayMs = 1000;
         if (event.sentState == MXEventSentStateFailed)
         {
             status = MXRoomSummarySentStatusSentFailed;
-
-            // Check if the error is due to unknown devices
-            if ([event.sentError.domain isEqualToString:MXEncryptingErrorDomain]
-                && event.sentError.code == MXEncryptingErrorUnknownDeviceCode)
-            {
-                status = MXRoomSummarySentStatusSentFailedDueToUnknownDevices;
-                break;
-            }
+            break;
         }
     }
     

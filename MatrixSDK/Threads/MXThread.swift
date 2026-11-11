@@ -84,10 +84,6 @@ public class MXThread: NSObject, MXThreadProtocol {
         guard eventsMap[oldEventId] != nil else {
             return false
         }
-        if newEvent.isEncrypted && newEvent.clear == nil {
-            //  do not replace the event if the new event is not decrypted
-            return false
-        }
         eventsMap[oldEventId] = newEvent
         liveTimeline?.notifyListeners(newEvent, direction: .forwards)
         return true

@@ -32,13 +32,6 @@ import Foundation
     public func dispatchSessionStateChanged(state: MXSessionState) {
         multicastDelegate.invoke({ listener in listener.onSessionStateChanged(state: state) })
     }
-    
-    public func dispatchLiveEventDecryptionAttempted(event: MXEvent, result: MXEventDecryptionResult) {
-        multicastDelegate.invoke({ listener in listener.onLiveEventDecryptionAttempted(event: event, result: result) })
-    }
 
-    public func dispatchOnLiveToDevice(event: MXEvent) {
-        multicastDelegate.invoke({ listener in listener.onLiveToDeviceEvent(event: event)})
-    }
 }
 

@@ -359,9 +359,7 @@ NSString *const kMXCallSupportsTransferringStatusDidChange = @"kMXCallSupportsTr
         MXStrongifyAndReturnIfNil(self);
         
         // Sanity check on the call state
-        // Note that e2e rooms requires several attempts of [MXCall answer] in case of unknown devices
-        if (self.state == MXCallStateRinging
-            || (self.callSignalingRoom.summary.isEncrypted && self.state == MXCallStateCreateAnswer))
+        if (self.state == MXCallStateRinging)
         {
             [self setState:MXCallStateCreateAnswer reason:nil];
 
@@ -427,28 +425,7 @@ NSString *const kMXCallSupportsTransferringStatusDidChange = @"kMXCallSupportsTr
                 }];
             };
             
-            // If the room is encrypted, we need to check that encryption is set up
-            // in the room before actually answering.
-            // That will allow MXCall to send ICE candidates events without encryption errors like
-            // MXEncryptingErrorUnknownDeviceReason.
-            if (self.callSignalingRoom.summary.isEncrypted)
-            {
-                MXLogDebug(@"[MXCall][%@] answer: ensuring encryption is ready to use ...", self.callId);
-                
-                MXWeakify(self);
-                [self->callManager.mxSession.crypto ensureEncryptionInRoom:self.callSignalingRoom.roomId success:answer failure:^(NSError *error) {
-                    MXStrongifyAndReturnIfNil(self);
-                    
-                    MXLogErrorDetails(@"[MXCall] answer: ERROR: [MXCrypto ensureEncryptionInRoom] failed", [self detailsForError:error]);
-                    [self didEncounterError:error reason:MXCallHangupReasonUnknownError];
-                }];
-            }
-            else
-            {
-                answer();
-            }
-            
-            
+            answer();
         }
         else
         {

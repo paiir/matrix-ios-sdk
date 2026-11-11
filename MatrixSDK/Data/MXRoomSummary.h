@@ -22,7 +22,6 @@
 #import "MXHTTPOperation.h"
 #import "MXRoomMembersCount.h"
 #import "MXEnumConstants.h"
-#import "MXUsersTrustLevelSummary.h"
 #import "MXMembershipTransitionState.h"
 #import "MXRoomType.h"
 #import "MXRoomLastMessage.h"
@@ -284,17 +283,6 @@ FOUNDATION_EXPORT NSUInteger const MXRoomSummaryPaginationChunkSize;
 #pragma mark - Other data
 
 /**
- Indicate whether encryption is enabled for this room.
- */
-@property (nonatomic) BOOL isEncrypted;
-
-/**
- If the room is E2E encrypted, indicate global trust in other users and devices in the room.
- Nil if not yet computed or if cross-signing is not set up on the account or not trusted by this device.
- */
-@property (nonatomic) MXUsersTrustLevelSummary *trust;
-
-/**
  The number of unread events wrote in the store which have their type listed in the MXSession.unreadEventType.
 
  @discussion: The returned count is relative to the local storage. The actual unread messages
@@ -366,17 +354,6 @@ FOUNDATION_EXPORT NSUInteger const MXRoomSummaryPaginationChunkSize;
 /// Update membership transition state and notify update if needed
 /// @param membershipTransitionState The new membership transition state value
 - (void)updateMembershipTransitionState:(MXMembershipTransitionState)membershipTransitionState;
-
-
-/**
- Start computing and maintaining the trust value of this room.
- 
- `MXSDKOptions.computeE2ERoomSummaryTrust` allows to compute trusts for all rooms automatically but it comsumes
- resources.
- 
- @param enable YES to enable trust computation.
- */
-- (void)enableTrustTracking:(BOOL)enable;
 
 
 #pragma mark - Server sync

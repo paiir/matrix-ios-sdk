@@ -610,11 +610,6 @@ public extension MXRoom {
     /**
      Invite a user to this room.
      
-     A user can be invited one of three ways:
-     1. By their user ID
-     2. By their email address
-     3. By a third party
-     
      The `invitation` parameter specifies how this user should be reached.
      
      - parameters:
@@ -628,14 +623,6 @@ public extension MXRoom {
         switch invitation {
         case .userId(let userId):
             return __inviteUser(userId, success: currySuccess(completion), failure: curryFailure(completion))
-            
-        case .email(let emailAddress):
-            return __inviteUser(byEmail: emailAddress, success: currySuccess(completion), failure: curryFailure(completion))
-            
-        case .thirdPartyId:
-            // MXRoom doesn't have an obj-c convenience method for third party IDs,
-            // so we drop to the matrixRestClient.
-            return mxSession.matrixRestClient.invite(invitation, toRoom: roomId, completion: completion)
         }
     }
     
@@ -876,25 +863,6 @@ public extension MXRoom {
      */
     @nonobjc func placeCall(withVideo hasVideo: Bool, completion: @escaping (_ response: MXResponse<MXCall>) -> Void) {
         __placeCall(withVideo: hasVideo, success: currySuccess(completion), failure: curryFailure(completion))
-    }
-    
-    
-    // MARK: - Crypto
-    
-    /**
-     Enable encryption in this room.
-     
-     You can check if a room is encrypted via its state (MXRoomState.isEncrypted)
-     
-     - parameters:
-         - algoritm: the crypto algorithm to use.
-         - completion: A block object called when the operation completes.
-         - response: Indicates whether the operation was successful.
-     
-     - returns: a `MXHTTPOperation` instance.
-     */
-    @nonobjc @discardableResult func enableEncryption(withAlgorithm algorithm: String, completion: @escaping (_ response: MXResponse<Void>) -> Void) -> MXHTTPOperation {
-        return __enableEncryption(withAlgorithm: algorithm, success: currySuccess(completion), failure: curryFailure(completion))
     }
 }
 

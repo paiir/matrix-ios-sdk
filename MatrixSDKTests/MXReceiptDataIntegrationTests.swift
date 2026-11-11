@@ -19,18 +19,15 @@ import XCTest
 class MXReceiptDataIntegrationTests: XCTestCase {
     
     private var testData: MatrixSDKTestsData!
-    private var e2eTestData: MatrixSDKTestsE2EData!
 
     override func setUp() {
         super.setUp()
         testData = MatrixSDKTestsData()
-        e2eTestData = MatrixSDKTestsE2EData(matrixSDKTestsData: testData)
         MXSDKOptions.sharedInstance().enableThreads = true
     }
 
     override func tearDown() {
         testData = nil
-        e2eTestData = nil
         super.tearDown()
     }
 
@@ -46,7 +43,7 @@ class MXReceiptDataIntegrationTests: XCTestCase {
         let bobStore = MXMemoryStore()
         let aliceStore = MXMemoryStore()
         
-        e2eTestData.doE2ETestWithAliceAndBob(inARoom: self, cryptedBob: true, warnOnUnknowDevices: false, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
             guard let bobSession = bobSession,
                   let aliceSession = aliceSession,
                   let bobRoom = bobSession.room(withRoomId: roomId),
@@ -114,7 +111,7 @@ class MXReceiptDataIntegrationTests: XCTestCase {
         let bobStore = MXMemoryStore()
         let aliceStore = MXMemoryStore()
         
-        e2eTestData.doE2ETestWithAliceAndBob(inARoom: self, cryptedBob: true, warnOnUnknowDevices: false, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
             guard let bobSession = bobSession,
                   let aliceSession = aliceSession,
                   let bobRoom = bobSession.room(withRoomId: roomId),
@@ -223,7 +220,7 @@ class MXReceiptDataIntegrationTests: XCTestCase {
         let bobStore = MXMemoryStore()
         let aliceStore = MXMemoryStore()
         
-        e2eTestData.doE2ETestWithAliceAndBob(inARoom: self, cryptedBob: true, warnOnUnknowDevices: false, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
             guard let bobSession = bobSession,
                   let aliceSession = aliceSession,
                   let bobRoom = bobSession.room(withRoomId: roomId),
@@ -304,7 +301,7 @@ class MXReceiptDataIntegrationTests: XCTestCase {
         let bobStore = MXMemoryStore()
         let aliceStore = MXMemoryStore()
         
-        e2eTestData.doE2ETestWithAliceAndBob(inARoom: self, cryptedBob: true, warnOnUnknowDevices: false, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
             guard let bobSession = bobSession,
                   let aliceSession = aliceSession,
                   let bobRoom = bobSession.room(withRoomId: roomId),
@@ -368,7 +365,7 @@ class MXReceiptDataIntegrationTests: XCTestCase {
         let bobStore = MXMemoryStore()
         let aliceStore = MXMemoryStore()
         
-        e2eTestData.doE2ETestWithAliceAndBob(inARoom: self, cryptedBob: true, warnOnUnknowDevices: false, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
+        testData.doTestWithAliceAndBob(inARoom: self, aliceStore: aliceStore, bobStore: bobStore) { aliceSession, bobSession, roomId, expectation in
             guard let bobSession = bobSession,
                   let aliceSession = aliceSession,
                   let bobRoom = bobSession.room(withRoomId: roomId),

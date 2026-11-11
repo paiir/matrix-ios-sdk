@@ -41,8 +41,6 @@ static MXSDKOptions *sharedOnceInstance = nil;
     {
         _profiler = [MXBaseProfiler new];
         _disableIdenticonUseForUserAvatar = NO;
-        _enableCryptoWhenStartingMXSession = NO;
-        _enableKeyBackupWhenStartingMXCrypto = YES;
         _mediaCacheAppVersion = 0;
         _videoConversionPresetName = AVAssetExportPreset1920x1080;
         _applicationGroupIdentifier = nil;
@@ -53,10 +51,7 @@ static MXSDKOptions *sharedOnceInstance = nil;
         _clientPermalinkBaseUrl = nil;
         _authEnableRefreshTokens = NO;
         _enableThreads = NO;
-        _enableRoomSharedHistoryOnInvite = NO;
-        _enableSymmetricBackup = NO;
         _enableNewClientInformationFeature = NO;
-        _cryptoMigrationDelegate = nil;
     }
     
     return self;

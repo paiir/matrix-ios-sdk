@@ -36,19 +36,11 @@ typedef NS_ENUM(NSUInteger, MXCallTransferType)
 
 #pragma mark - Build time options
 
-/**
- Crypto.
-
- Enable it by default.
- */
-#define MX_CRYPTO
-
-
 #pragma mark - Launch time options
 
 NS_ASSUME_NONNULL_BEGIN
 
-@protocol MXBackgroundModeHandler, MXCryptoV2MigrationDelegate;
+@protocol MXBackgroundModeHandler;
 
 /**
  SDK options that can be set at the launch time.
@@ -64,25 +56,6 @@ NS_ASSUME_NONNULL_BEGIN
  Use this property to disable identicon use at SDK level. NO by default.
  */
 @property (nonatomic) BOOL disableIdenticonUseForUserAvatar;
-
-/**
- Automatically enable crypto starting a new MXSession.
- NO by default.
- */
-@property (nonatomic) BOOL enableCryptoWhenStartingMXSession;
-
-/**
- Automatically enable key backup when initializing a new MXCrypto.
- YES by default.
- */
-@property (nonatomic) BOOL enableKeyBackupWhenStartingMXCrypto;
-
-/**
- Compute and maintain MXRommSummary.trust value.
- NO by default.
- This requires to load all room members to compute it.
- */
-@property (nonatomic) BOOL computeE2ERoomSummaryTrust;
 
 /**
  Handle `m.call.asserted_identity` events for the calls.
@@ -194,28 +167,6 @@ NS_ASSUME_NONNULL_BEGIN
  @remark NO by default.
  */
 @property (nonatomic) BOOL enableThreads;
-
-/**
- Enable sharing of session keys for an immediate historical context (e.g. last 10-20 messages)
- when inviting a new user to a room with shared history.
- 
- @remark NO by default.
- */
-@property (nonatomic) BOOL enableRoomSharedHistoryOnInvite;
-
-/**
- The delegate for migrating account data from legacy crypto to rust-based Crypto SDK
- 
- By default, nil.
- */
-@property (nonatomic, nullable, weak) id<MXCryptoV2MigrationDelegate> cryptoMigrationDelegate;
-
-/**
- Enable symmetric room key backups
- 
- @remark NO by default
- */
-@property (nonatomic) BOOL enableSymmetricBackup;
 
 /**
  Enable new client information feature. (https://github.com/vector-im/element-meta/pull/656)

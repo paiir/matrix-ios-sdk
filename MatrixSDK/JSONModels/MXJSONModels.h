@@ -18,18 +18,14 @@
 #import <Foundation/Foundation.h>
 
 #import "MXJSONModel.h"
-#import "MXUsersDevicesMap.h"
-#import "MXKeyBackupVersion.h"
-#import "MXKeyBackupData.h"
 #import "MXLoginTerms.h"
 #import "MXWellKnown.h"
-#import "MXCrossSigningInfo.h"
 #import "MXEnumConstants.h"
 #import "MXWarnings.h"
 
 MX_ASSUME_MISSING_NULLABILITY_BEGIN
 
-@class MXEvent, MXDeviceInfo, MXKey, MXUser;
+@class MXEvent, MXUser;
 
 /**
  This file contains definitions of basic JSON responses or objects received
@@ -1083,90 +1079,6 @@ FOUNDATION_EXPORT NSString *const kMXPushRuleScopeStringGlobal;
 
 @end
 
-#pragma mark - Crypto
-/**
- `MXKeysUploadResponse` represents the response to /keys/upload request made by
- [MXRestClient uploadKeys].
- */
-@interface MXKeysUploadResponse : MXJSONModel
-
-/**
- The count per algorithm as returned by the homeserver: a map (algorithm->count).
- */
-@property (nonatomic) NSDictionary<NSString*, NSNumber*> *oneTimeKeyCounts;
-
-/**
- Helper methods to extract information from 'oneTimeKeyCounts'.
- */
-- (NSUInteger)oneTimeKeyCountsForAlgorithm:(NSString*)algorithm;
-
-@end
-
-/**
- `MXKeysQueryResponse` represents the response to /keys/query request made by
- [MXRestClient downloadKeysForUsers].
- */
-@interface MXKeysQueryResponse : MXJSONModel
-
-    /**
-     The device keys per devices per users.
-     */
-    @property (nonatomic) MXUsersDevicesMap<MXDeviceInfo*> *deviceKeys;
-
-    /**
-     Cross-signing keys per users.
-     */
-    @property (nonatomic) NSDictionary<NSString*, MXCrossSigningInfo*> *crossSigningKeys;
-
-    /**
-     The failures sorted by homeservers.
-    */
-    @property (nonatomic) NSDictionary *failures;
-
-@end
-
-@interface MXKeysQueryResponseRaw : MXJSONModel
-
-    /**
-     The device keys per devices per users.
-     */
-    @property (nonatomic) NSDictionary<NSString *, id> *deviceKeys;
-
-    /**
-     Cross-signing keys per users.
-     */
-    @property (nonatomic) NSDictionary<NSString*, MXCrossSigningInfo*> *crossSigningKeys;
-
-    /**
-     The failures sorted by homeservers.
-    */
-    @property (nonatomic) NSDictionary *failures;
-
-@end
-
-/**
- `MXKeysClaimResponse` represents the response to /keys/claim request made by
- [MXRestClient claimOneTimeKeysForUsersDevices].
- */
-@interface MXKeysClaimResponse : MXJSONModel
-
-    /**
-     The requested keys ordered by device by user.
-     */
-    @property (nonatomic) MXUsersDevicesMap<MXKey*> *oneTimeKeys;
-
-    /**
-     If any remote homeservers could not be reached, they are recorded here. 
-     The names of the properties are the names of the unreachable servers.
-
-     If the homeserver could be reached, but the user or device was unknown, 
-     no failure is recorded. 
-     Instead, the corresponding user or device is missing from the one_time_keys result.
-     */
-    @property (nonatomic) NSDictionary *failures;
-
-@end
-
 #pragma mark - Groups (Communities)
 
 /**
@@ -1395,30 +1307,6 @@ FOUNDATION_EXPORT NSString *const kMXPushRuleScopeStringGlobal;
 @property (nonatomic) MXRoomJoinRule joinRule;
 
 @property (nonatomic, nullable) NSArray<NSString *> *allowedParentIds;
-
-@end
-
-#pragma mark - Device Dehydration
-
-@interface MXDehydratedDeviceCreationParameters : MXJSONModel
-
-@property (nonatomic) NSString *body;
-
-@end
-
-@interface MXDehydratedDeviceResponse : MXJSONModel
-
-@property (nonatomic, nonnull) NSString *deviceId;
-
-@property (nonatomic, nonnull) NSDictionary *deviceData;
-
-@end
-
-@interface MXDehydratedDeviceEventsResponse : MXJSONModel
-
-@property (nonatomic) NSArray *events;
-
-@property (nonatomic, nullable) NSString *nextBatch;
 
 @end
 

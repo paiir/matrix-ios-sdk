@@ -1429,43 +1429,6 @@
     }];
 }
 
-- (void)testToDeviceEvents
-{
-    [matrixSDKTestsData doMXSessionTestWithBobAndAliceInARoom:self readyToTest:^(MXSession *mxSession, MXRestClient *aliceRestClient, NSString *roomId, XCTestExpectation *expectation) {
-
-        observer = [[NSNotificationCenter defaultCenter] addObserverForName:kMXSessionOnToDeviceEventNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notif) {
-
-            XCTAssertEqual(notif.object, mxSession);
-
-            MXEvent *toDeviceEvent = notif.userInfo[kMXSessionNotificationEventKey];
-            XCTAssert(toDeviceEvent);
-
-            XCTAssertEqualObjects(toDeviceEvent.sender, aliceRestClient.credentials.userId);
-            XCTAssertEqual(toDeviceEvent.eventType, MXEventTypeRoomKeyRequest);
-
-            [expectation fulfill];
-        }];
-
-        MXUsersDevicesMap<NSDictionary*> *contentMap = [[MXUsersDevicesMap alloc] init];
-        [contentMap setObjects:@{
-                                 @"*": @{
-                                         @"device_id": @"AliceDevice",
-                                         @"rooms": @[roomId]
-                                         }
-                                 } forUser:mxSession.myUserId];
-
-        MXToDevicePayload *payload = [[MXToDevicePayload alloc] initWithEventType:kMXEventTypeStringRoomKeyRequest
-                                                                       contentMap:contentMap];
-        [aliceRestClient sendToDevice:payload success:^{
-
-        } failure:^(NSError *error) {
-            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-            [expectation fulfill];
-        }];
-
-    }];
-}
-
 // Check MXSDKOptions.wellknownDomainUrl
 //
 // - Customise the wellknown domain

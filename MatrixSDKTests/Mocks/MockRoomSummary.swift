@@ -51,10 +51,6 @@ internal class MockRoomSummary: NSObject, MXRoomSummaryProtocol {
     
     var lastMessage: MXRoomLastMessage?
     
-    var isEncrypted: Bool = false
-    
-    var trust: MXUsersTrustLevelSummary?
-    
     var localUnreadEventCount: UInt = 0
     
     var notificationCount: UInt = 0

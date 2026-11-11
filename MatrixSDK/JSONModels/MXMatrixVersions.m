@@ -34,8 +34,6 @@ const struct MXMatrixClientServerAPIVersionStruct MXMatrixClientServerAPIVersion
 
 const struct MXMatrixVersionsFeatureStruct MXMatrixVersionsFeature = {
     .lazyLoadMembers = @"m.lazy_load_members",
-    .requireIdentityServer = @"m.require_identity_server",
-    .idAccessToken = @"m.id_access_token",
     .separateAddAndBind = @"m.separate_add_and_bind"
 };
 
@@ -92,23 +90,6 @@ static NSString* const kJSONKeyMSC3912 = @"org.matrix.msc3912.stable";
 {
     return [self serverSupportsVersion:MXMatrixClientServerAPIVersion.r0_5_0]
     || [self serverSupportsFeature:MXMatrixVersionsFeature.lazyLoadMembers];
-}
-
-- (BOOL)doesServerRequireIdentityServerParam
-{
-    if ([self serverSupportsVersion:MXMatrixClientServerAPIVersion.r0_6_0])
-    {
-        return NO;
-    }
-
-    return [self serverSupportsFeature:MXMatrixVersionsFeature.requireIdentityServer
-                          defaultValue:YES];
-}
-
-- (BOOL)doesServerAcceptIdentityAccessToken
-{
-    return [self serverSupportsVersion:MXMatrixClientServerAPIVersion.r0_6_0]
-    || [self serverSupportsFeature:MXMatrixVersionsFeature.idAccessToken];
 }
 
 - (BOOL)doesServerSupportSeparateAddAndBind

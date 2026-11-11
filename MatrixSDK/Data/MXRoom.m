@@ -22,11 +22,7 @@
 #import "MXSession.h"
 #import "MXTools.h"
 #import "NSData+MatrixSDK.h"
-#import "MXDecryptionResult.h"
 #import "MXRoomEventTimeline.h"
-
-#import "MXEncryptedAttachments.h"
-#import "MXEncryptedContentFile.h"
 
 #import "MXMediaManager.h"
 #import "MXRoomOperation.h"
@@ -539,7 +535,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 
     // Protect the SDK against changes in `content`
     // It is useful in case of:
-    //    - e2e encryption where several asynchronous requests may be required before actually sending the event
     //    - message order mechanism where events may be queued
     NSDictionary *contentCopy = [[NSDictionary alloc] initWithDictionary:content copyItems:YES];
 
@@ -591,190 +586,36 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
         [self handleNextOperationAfter:roomOperation];
     };
     
-    if ([self shouldEncryptEventOfType:eventTypeString])
+    // Check whether a local echo is required
+    if ([eventTypeString isEqualToString:kMXEventTypeStringRoomMessage]
+        || [eventTypeString isEqualToString:kMXEventTypeStringSticker])
     {
-        MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Processing as encrypted event");
-        
-        // Check whether the provided content is already encrypted
-        if ([eventTypeString isEqualToString:kMXEventTypeStringRoomEncrypted])
+        if (!event)
         {
-            MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Event already encrypted");
-            
-            // We handle here the case where we have to resent an encrypted message event.
-            if (event)
+            // Add a local echo for this message during the sending process.
+            event = [self addLocalEchoForMessageContent:contentCopy eventType:eventTypeString withState:MXEventSentStateSending threadId:threadId];
+
+            if (localEcho)
             {
-                // Update the local echo sent state.
-                event.sentState = MXEventSentStateSending;
-
-                // Update the stored echo.
-                [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
+                // Return the created event.
+                *localEcho = event;
             }
-
-            roomOperation = [self preserveOperationOrder:event block:^{
-                MXHTTPOperation *operation = [self _sendEventOfType:eventTypeString content:contentCopy txnId:event.eventId threadId:threadId success:onSuccess failure:onFailure];
-                [roomOperation.operation mutateTo:operation];
-            }];
         }
         else
         {
-            NSDictionary *relatesToJSON = nil;
-            
-            NSDictionary *contentCopyToEncrypt = nil;
-            
-            // Store the "m.relates_to" data and remove them from event clear content before encrypting the event content
-            if (contentCopy[kMXEventRelationRelatesToKey])
-            {
-                relatesToJSON = contentCopy[kMXEventRelationRelatesToKey];
-                NSMutableDictionary *updatedContent = [contentCopy mutableCopy];
-                updatedContent[kMXEventRelationRelatesToKey] = nil;
-                contentCopyToEncrypt = [updatedContent copy];
-            }
-            else if (threadId)
-            {
-                relatesToJSON = @{
-                    kMXEventContentRelatesToKeyRelationType: MXEventRelationTypeThread,
-                    kMXEventContentRelatesToKeyEventId: threadId
-                };
-                contentCopyToEncrypt = contentCopy;
-            }
-            else
-            {
-                contentCopyToEncrypt = contentCopy;
-            }
-            
-            // Check whether a local echo is required
-            if ([eventTypeString isEqualToString:kMXEventTypeStringRoomMessage]
-                || [eventTypeString isEqualToString:kMXEventTypeStringSticker])
-            {
-                if (!event)
-                {
-                    // Add a local echo for this message during the sending process.
-                    event = [self addLocalEchoForMessageContent:contentCopy eventType:eventTypeString withState:MXEventSentStateEncrypting threadId:threadId];
+            // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
+            event.sentState = MXEventSentStateSending;
 
-                    if (localEcho)
-                    {
-                        // Return the created event.
-                        *localEcho = event;
-                    }
-                }
-                else
-                {
-                    // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
-                    event.sentState = MXEventSentStateEncrypting;
-
-                    // Update the stored echo.
-                    [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-                }
-            }
-
-            MXWeakify(self);
-            roomOperation = [self preserveOperationOrder:event block:^{
-                MXStrongifyAndReturnIfNil(self);
-
-                MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Encrypting event %@", event.eventId);
-
-                MXWeakify(self);
-                MXHTTPOperation *operation = [self->mxSession.crypto encryptEventContent:contentCopyToEncrypt withType:eventTypeString inRoom:self success:^(NSDictionary *encryptedContent, NSString *encryptedEventType) {
-                    MXStrongifyAndReturnIfNil(self);
-
-                    MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Encrypt event %@ -> DONE using sessionId: %@", event.eventId, encryptedContent[@"session_id"]);
-
-                    NSDictionary *finalEncryptedContent;
-                    
-                    // Add "m.relates_to" to encrypted event content if any
-                    if (relatesToJSON)
-                    {
-                        NSMutableDictionary *updatedEncryptedContent = [encryptedContent mutableCopy];
-                        updatedEncryptedContent[kMXEventRelationRelatesToKey] = relatesToJSON;
-                        finalEncryptedContent = [updatedEncryptedContent copy];
-                    }
-                    else
-                    {
-                        finalEncryptedContent = encryptedContent;
-                    }
-                    
-                    if (event)
-                    {
-                        // Encapsulate the resulting event in a fake encrypted event
-                        MXEvent *clearEvent = [self fakeEventWithEventId:event.eventId eventType:eventTypeString andContent:event.content threadId:threadId];
-
-                        event.wireType = encryptedEventType;
-                        event.wireContent = finalEncryptedContent;
-
-                        MXEventDecryptionResult *decryptionResult = [[MXEventDecryptionResult alloc] init];
-                        decryptionResult.clearEvent = clearEvent.JSONDictionary;
-                        decryptionResult.senderCurve25519Key = self.mxSession.crypto.deviceCurve25519Key;
-                        decryptionResult.claimedEd25519Key = self.mxSession.crypto.deviceEd25519Key;
-
-                        [event setClearData:decryptionResult];
-
-                        // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
-                        event.sentState = MXEventSentStateSending;
-
-                        // Update stored echo.
-                        [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-                    }
-
-                    // Send the encrypted content
-                    MXHTTPOperation *operation2 = [self _sendEventOfType:encryptedEventType content:finalEncryptedContent txnId:event.eventId threadId:threadId success:^(NSString *eventId) {
-
-                        MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Send event %@ -> DONE. Final event id: %@", event.eventId, eventId);
-                        onSuccess(eventId);
-
-                    } failure:onFailure];
-
-                    if (operation2)
-                    {
-                        // Mutate MXHTTPOperation so that the user can cancel this new operation
-                        [roomOperation.operation mutateTo:operation2];
-                    }
-
-                } failure:^(NSError *error) {
-
-                    MXLogDebug(@"[MXRoom] sendEventOfType(MXCrypto): Cannot encrypt event %@. Error: %@", event.eventId, error);
-
-                    onFailure(error);
-                }];
-
-                [roomOperation.operation mutateTo:operation];
-            }];
+            // Update the stored echo. It will be used to suppress this echo in [self pendingLocalEchoRelatedToEvent];
+            [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
         }
     }
-    else
-    {
-        MXLogDebug(@"[MXRoom] sendEventOfType: Processing as unencrypted event");
-        
-        // Check whether a local echo is required
-        if ([eventTypeString isEqualToString:kMXEventTypeStringRoomMessage]
-            || [eventTypeString isEqualToString:kMXEventTypeStringSticker])
-        {
-            if (!event)
-            {
-                // Add a local echo for this message during the sending process.
-                event = [self addLocalEchoForMessageContent:contentCopy eventType:eventTypeString withState:MXEventSentStateSending threadId:threadId];
-
-                if (localEcho)
-                {
-                    // Return the created event.
-                    *localEcho = event;
-                }
-            }
-            else
-            {
-                // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
-                event.sentState = MXEventSentStateSending;
-
-                // Update the stored echo. It will be used to suppress this echo in [self pendingLocalEchoRelatedToEvent];
-                [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-            }
-        }
-        
-        roomOperation = [self preserveOperationOrder:event block:^{
-            MXStrongifyAndReturnIfNil(self);
-            MXHTTPOperation *operation = [self _sendEventOfType:eventTypeString content:contentCopy txnId:event.eventId threadId:threadId success:onSuccess failure:onFailure];
-            [roomOperation.operation mutateTo:operation];
-        }];
-    }
+    
+    roomOperation = [self preserveOperationOrder:event block:^{
+        MXStrongifyAndReturnIfNil(self);
+        MXHTTPOperation *operation = [self _sendEventOfType:eventTypeString content:contentCopy txnId:event.eventId threadId:threadId success:onSuccess failure:onFailure];
+        [roomOperation.operation mutateTo:operation];
+    }];
 
     return roomOperation.operation;
 }
@@ -987,18 +828,11 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 {
     __block MXRoomOperation *roomOperation;
     
-    [self validateEncryptionStateConsistency];
-
-    double endRange = 1.0;
-    
-    // Check whether the content must be encrypted before sending
-    if (mxSession.crypto && self.summary.isEncrypted) endRange = 0.9;
-    
     // Use the uploader id as fake URL for this image data
     // The URL does not need to be valid as the MediaManager will get the data
     // directly from its cache
     // Pass this id in the URL is a nasty trick to retrieve it later
-    MXMediaLoader *uploader = [MXMediaManager prepareUploaderWithMatrixSession:mxSession initialRange:0 andRange:endRange];
+    MXMediaLoader *uploader = [MXMediaManager prepareUploaderWithMatrixSession:mxSession initialRange:0 andRange:1.0];
     NSString *fakeMediaURI = uploader.uploadId;
     
     NSString *cacheFilePath = [MXMediaManager cachePathForMatrixContentURI:fakeMediaURI andType:mimetype inFolder:self.roomId];
@@ -1033,7 +867,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     }
     
     __block MXEvent *event;
-    __block id uploaderObserver;
 
     MXWeakify(self);
     void(^onSuccess)(NSString *) = ^(NSString *eventId) {
@@ -1065,12 +898,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
             [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
         }
         
-        if (uploaderObserver)
-        {
-            [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-            uploaderObserver = nil;
-        }
-        
         if (failure)
         {
             failure(error);
@@ -1080,8 +907,7 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     };
     
     // Add a local echo for this message during the sending process.
-    MXEventSentState initialSentState = (mxSession.crypto && self.summary.isEncrypted) ? MXEventSentStateEncrypting : MXEventSentStateUploading;
-    event = [self addLocalEchoForMessageContent:msgContent eventType:kMXEventTypeStringRoomMessage withState:initialSentState threadId:threadId];
+    event = [self addLocalEchoForMessageContent:msgContent eventType:kMXEventTypeStringRoomMessage withState:MXEventSentStateUploading threadId:threadId];
     
     if (localEcho)
     {
@@ -1092,124 +918,33 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     roomOperation = [self preserveOperationOrder:event block:^{
         MXStrongifyAndReturnIfNil(self);
 
-        // Check whether the content must be encrypted before sending
-        if (self.mxSession.crypto && [self.mxSession.crypto isRoomEncrypted:self.summary.roomId])
-        {
-            // Add uploader observer to update the event state
-            MXWeakify(self);
-            uploaderObserver = [[NSNotificationCenter defaultCenter] addObserverForName:kMXMediaLoaderStateDidChangeNotification object:uploader queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notif) {
+        // Launch the upload to the Matrix Content repository
+        [uploader uploadData:imageData filename:filename mimeType:mimetype success:^(NSString *url) {
 
-                MXStrongifyAndReturnIfNil(self);
-                MXMediaLoader *loader = (MXMediaLoader*)notif.object;
-                
-                // Consider only the upload progress state.
-                switch (loader.state) {
-                    case MXMediaLoaderStateUploadInProgress:
-                    {
-                        NSNumber* progressNumber = [loader.statisticsDict valueForKey:kMXMediaLoaderProgressValueKey];
-                        if (progressNumber.floatValue)
-                        {
-                            event.sentState = MXEventSentStateUploading;
-                            
-                            // Update the stored echo.
-                            [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-                            
-                            [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-                            uploaderObserver = nil;
-                        }
-                        break;
-                    }
-                    default:
-                        break;
-                }
-            }];
+            // Do not go further if the orignal request has been cancelled
+            if (roomOperation.isCancelled)
+            {
+                [self handleNextOperationAfter:roomOperation];
+                return;
+            }
 
-            NSURL *localURL = [NSURL URLWithString:cacheFilePath];
-            [MXEncryptedAttachments encryptAttachment:uploader localUrl:localURL success:^(MXEncryptedContentFile *result) {
+            // Copy the cached image to the actual cacheFile path
+            NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:url andType:mimetype inFolder:self.roomId];
+            NSError *error;
+            [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
 
-                [msgContent removeObjectForKey:@"url"];
-                msgContent[@"file"] = result.JSONDictionary;
+            // Update the message content with the mxc:// of the media on the homeserver
+            msgContent[@"url"] = url;
 
-                MXWeakify(self);
-                void(^onDidUpload)(void) = ^{
-                    MXStrongifyAndReturnIfNil(self);
+            // Make the final request that posts the image event (the sent state of the local echo will be updated, its local storage too).
+            MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
 
-                    // Do not go further if the orignal request has been cancelled
-                    if (roomOperation.isCancelled)
-                    {
-                        [self handleNextOperationAfter:roomOperation];
-                        return;
-                    }
+            // Retrieve the MXRoomOperation just created for operation2
+            // And use it as the current operation
+            MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
+            [self mutateRoomOperation:roomOperation to:roomOperation2];
 
-                    // Send this content (the sent state of the local echo will be updated, its local storage too).
-                    MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
-
-                    // Retrieve the MXRoomOperation just created for operation2
-                    // And use it as the current operation
-                    MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
-                    [self mutateRoomOperation:roomOperation to:roomOperation2];
-                };
-
-                if (!thumbnail)
-                {
-                    onDidUpload();
-                }
-                else
-                {
-                    // Update the stored echo.
-                    [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-
-                    MXMediaLoader *thumbUploader = [MXMediaManager prepareUploaderWithMatrixSession:self.mxSession initialRange:0.9 andRange:1];
-
-#if TARGET_OS_IPHONE
-                    NSData *pngImageData = UIImagePNGRepresentation(thumbnail);
-#elif TARGET_OS_OSX
-                    CGImageRef cgRef = [thumbnail CGImageForProposedRect:NULL context:nil hints:nil];
-                    NSBitmapImageRep *newRep = [[NSBitmapImageRep alloc] initWithCGImage:cgRef];
-                    [newRep setSize:[thumbnail size]];
-                    NSData *pngImageData = [newRep representationUsingType:NSPNGFileType properties:@{}];
-#endif
-
-                    [MXEncryptedAttachments encryptAttachment:thumbUploader data:pngImageData success:^(MXEncryptedContentFile *result) {
-
-                        msgContent[@"info"][@"thumbnail_file"] = result.JSONDictionary;
-
-                        onDidUpload();
-
-                    } failure:onFailure];
-                }
-            } failure:onFailure];
-        }
-        else
-        {
-            // Launch the upload to the Matrix Content repository
-            [uploader uploadData:imageData filename:filename mimeType:mimetype success:^(NSString *url) {
-
-                // Do not go further if the orignal request has been cancelled
-                if (roomOperation.isCancelled)
-                {
-                    [self handleNextOperationAfter:roomOperation];
-                    return;
-                }
-
-                // Copy the cached image to the actual cacheFile path
-                NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:url andType:mimetype inFolder:self.roomId];
-                NSError *error;
-                [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
-
-                // Update the message content with the mxc:// of the media on the homeserver
-                msgContent[@"url"] = url;
-
-                // Make the final request that posts the image event (the sent state of the local echo will be updated, its local storage too).
-                MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
-
-                // Retrieve the MXRoomOperation just created for operation2
-                // And use it as the current operation
-                MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
-                [self mutateRoomOperation:roomOperation to:roomOperation2];
-
-            } failure:onFailure];
-        }
+        } failure:onFailure];
     }];
 
     return roomOperation.operation;
@@ -1252,8 +987,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     NSData *videoThumbnailData = [newRep representationUsingType:NSJPEGFileType properties: @{NSImageCompressionFactor: @0.8}];
 #endif
     
-    [self validateEncryptionStateConsistency];
-    
     // Use the uploader id as fake URL for this image data
     // The URL does not need to be valid as the MediaManager will get the data
     // directly from its cache
@@ -1281,7 +1014,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     } mutableCopy];
     
     __block MXEvent *event;
-    __block id uploaderObserver;
 
     void(^onSuccess)(NSString *) = ^(NSString *eventId) {
 
@@ -1308,12 +1040,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 
             // Update the stored echo.
             [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-        }
-        
-        if (uploaderObserver)
-        {
-            [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-            uploaderObserver = nil;
         }
         
         if (failure)
@@ -1352,55 +1078,43 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
             msgContent[@"info"][@"h"] = @(size.height);
             msgContent[@"info"][@"duration"] = @((int)floor(durationInMs));
 
-            if (self.mxSession.crypto && self.summary.isEncrypted)
-            {
-                [MXEncryptedAttachments encryptAttachment:thumbUploader data:videoThumbnailData success:^(MXEncryptedContentFile *result) {
+            // Upload thumbnail
+            [thumbUploader uploadData:videoThumbnailData filename:nil mimeType:@"image/jpeg" success:^(NSString *thumbnailUrl) {
+
+                // Upload video
+                NSData* videoData = [NSData dataWithContentsOfFile:convertedLocalURL.path];
+                if (videoData)
+                {
+                    // Copy the cached thumbnail to the actual cacheFile path
+                    NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:thumbnailUrl andType:@"image/jpeg" inFolder:self.roomId];
+                    NSError *error;
+                    [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
+
+                    MXMediaLoader *videoUploader = [MXMediaManager prepareUploaderWithMatrixSession:self.mxSession initialRange:0.1 andRange:0.9];
+
+                    // Create a fake file name based on videoData to keep the same name for the same file.
+                    NSString *dataHash = [videoData mx_MD5];
+                    if (dataHash.length > 7)
+                    {
+                        // Crop
+                        dataHash = [dataHash substringToIndex:7];
+                    }
+                    NSString *extension = [MXTools fileExtensionFromContentType:mimetype];
+                    NSString *filename = [NSString stringWithFormat:@"video_%@%@", dataHash, extension];
+                    msgContent[kMXMessageBodyKey] = filename;
 
                     // Update thumbnail URL with the actual mxc: URL
-                    msgContent[@"info"][@"thumbnail_file"] = result.JSONDictionary;
-                    [msgContent[@"info"] removeObjectForKey:@"thumbnail_url"];
+                    msgContent[@"info"][@"thumbnail_url"] = thumbnailUrl;
 
-                    MXMediaLoader *videoUploader = [MXMediaManager prepareUploaderWithMatrixSession:self.mxSession initialRange:0.1 andRange:1];
-
-                    // Self-proclaimed, "nasty trick" cargoculted from below...
                     // Apply the nasty trick again so that the cell can monitor the upload progress
                     msgContent[@"url"] = videoUploader.uploadId;
 
                     // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
-                    event.sentState = MXEventSentStateEncrypting;
+                    event.sentState = MXEventSentStateUploading;
 
                     [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
 
-                    // Register video uploader observer in order to trigger sent state change
-                    MXWeakify(self);
-                    uploaderObserver = [[NSNotificationCenter defaultCenter] addObserverForName:kMXMediaLoaderStateDidChangeNotification object:videoUploader queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notif) {
-
-                        MXStrongifyAndReturnIfNil(self);
-                        MXMediaLoader *loader = (MXMediaLoader*)notif.object;
-                        
-                        // Consider only the upload progress state.
-                        switch (loader.state) {
-                            case MXMediaLoaderStateUploadInProgress:
-                            {
-                                NSNumber* progressNumber = [loader.statisticsDict valueForKey:kMXMediaLoaderProgressValueKey];
-                                if (progressNumber.floatValue)
-                                {
-                                    event.sentState = MXEventSentStateUploading;
-                                    
-                                    // Update the stored echo.
-                                    [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-                                    
-                                    [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-                                    uploaderObserver = nil;
-                                }
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }];
-
-                    [MXEncryptedAttachments encryptAttachment:videoUploader localUrl:convertedLocalURL success:^(MXEncryptedContentFile *result) {
+                    [videoUploader uploadData:videoData filename:filename mimeType:mimetype success:^(NSString *videoUrl) {
 
                         // Do not go further if the orignal request has been cancelled
                         if (roomOperation.isCancelled)
@@ -1409,10 +1123,14 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
                             return;
                         }
 
-                        [msgContent removeObjectForKey:@"url"];
-                        msgContent[@"file"] = result.JSONDictionary;
+                        // Write the video to the actual cacheFile path
+                        NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:videoUrl andType:mimetype inFolder:self.roomId];
+                        [MXMediaManager writeMediaData:videoData toFilePath:actualCacheFilePath];
 
-                        // Send this content (the sent state of the local echo will be updated, its local storage too).
+                        // Update video URL with the actual mxc: URL
+                        msgContent[@"url"] = videoUrl;
+
+                        // And send the Matrix room message video event to the homeserver (the sent state of the local echo will be updated, its local storage too).
                         MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
 
                         // Retrieve the MXRoomOperation just created for operation2
@@ -1421,78 +1139,12 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
                         [self mutateRoomOperation:roomOperation to:roomOperation2];
 
                     } failure:onFailure];
-                } failure:onFailure];
-            }
-            else
-            {
-                // Upload thumbnail
-                [thumbUploader uploadData:videoThumbnailData filename:nil mimeType:@"image/jpeg" success:^(NSString *thumbnailUrl) {
-
-                    // Upload video
-                    NSData* videoData = [NSData dataWithContentsOfFile:convertedLocalURL.path];
-                    if (videoData)
-                    {
-                        // Copy the cached thumbnail to the actual cacheFile path
-                        NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:thumbnailUrl andType:@"image/jpeg" inFolder:self.roomId];
-                        NSError *error;
-                        [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
-
-                        MXMediaLoader *videoUploader = [MXMediaManager prepareUploaderWithMatrixSession:self.mxSession initialRange:0.1 andRange:0.9];
-
-                        // Create a fake file name based on videoData to keep the same name for the same file.
-                        NSString *dataHash = [videoData mx_MD5];
-                        if (dataHash.length > 7)
-                        {
-                            // Crop
-                            dataHash = [dataHash substringToIndex:7];
-                        }
-                        NSString *extension = [MXTools fileExtensionFromContentType:mimetype];
-                        NSString *filename = [NSString stringWithFormat:@"video_%@%@", dataHash, extension];
-                        msgContent[kMXMessageBodyKey] = filename;
-
-                        // Update thumbnail URL with the actual mxc: URL
-                        msgContent[@"info"][@"thumbnail_url"] = thumbnailUrl;
-
-                        // Apply the nasty trick again so that the cell can monitor the upload progress
-                        msgContent[@"url"] = videoUploader.uploadId;
-
-                        // Update the local echo state (This will trigger kMXEventDidChangeSentStateNotification notification).
-                        event.sentState = MXEventSentStateUploading;
-
-                        [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-
-                        [videoUploader uploadData:videoData filename:filename mimeType:mimetype success:^(NSString *videoUrl) {
-
-                            // Do not go further if the orignal request has been cancelled
-                            if (roomOperation.isCancelled)
-                            {
-                                [self handleNextOperationAfter:roomOperation];
-                                return;
-                            }
-
-                            // Write the video to the actual cacheFile path
-                            NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:videoUrl andType:mimetype inFolder:self.roomId];
-                            [MXMediaManager writeMediaData:videoData toFilePath:actualCacheFilePath];
-
-                            // Update video URL with the actual mxc: URL
-                            msgContent[@"url"] = videoUrl;
-
-                            // And send the Matrix room message video event to the homeserver (the sent state of the local echo will be updated, its local storage too).
-                            MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
-
-                            // Retrieve the MXRoomOperation just created for operation2
-                            // And use it as the current operation
-                            MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
-                            [self mutateRoomOperation:roomOperation to:roomOperation2];
-
-                        } failure:onFailure];
-                    }
-                    else
-                    {
-                        onFailure(nil);
-                    }
-                } failure:onFailure];
-            }
+                }
+                else
+                {
+                    onFailure(nil);
+                }
+            } failure:onFailure];
         } failure:onFailure];
 
     }];
@@ -1631,8 +1283,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 {
     __block MXRoomOperation *roomOperation;
     
-    [self validateEncryptionStateConsistency];
-    
     NSData *fileData = [NSData dataWithContentsOfFile:fileLocalURL.path];
     
     // Use the uploader id as fake URL for this file data
@@ -1687,7 +1337,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     }
     
     __block MXEvent *event;
-    __block id uploaderObserver;
 
     void(^onSuccess)(NSString *) = ^(NSString *eventId) {
 
@@ -1716,12 +1365,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
             [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
         }
         
-        if (uploaderObserver)
-        {
-            [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-            uploaderObserver = nil;
-        }
-        
         if (failure)
         {
             failure(error);
@@ -1731,8 +1374,7 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     };
     
     // Add a local echo for this message during the sending process.
-    MXEventSentState initialSentState = (mxSession.crypto && self.summary.isEncrypted) ? MXEventSentStateEncrypting : MXEventSentStateUploading;
-    event = [self addLocalEchoForMessageContent:msgContent eventType:kMXEventTypeStringRoomMessage withState:initialSentState threadId:threadId];
+    event = [self addLocalEchoForMessageContent:msgContent eventType:kMXEventTypeStringRoomMessage withState:MXEventSentStateUploading threadId:threadId];
     
     if (localEcho)
     {
@@ -1742,91 +1384,34 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
 
     roomOperation = [self preserveOperationOrder:event block:^{
 
-        if (self.mxSession.crypto && self.summary.isEncrypted)
-        {
-            // Register uploader observer
-            MXWeakify(self);
-            uploaderObserver = [[NSNotificationCenter defaultCenter] addObserverForName:kMXMediaLoaderStateDidChangeNotification object:uploader queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *notif) {
+        // Launch the upload to the Matrix Content repository
+        [uploader uploadData:fileData filename:filename mimeType:mimeType success:^(NSString *url) {
 
-                MXStrongifyAndReturnIfNil(self);
-                MXMediaLoader *loader = (MXMediaLoader*)notif.object;
-                
-                // Consider only the upload progress state.
-                switch (loader.state) {
-                    case MXMediaLoaderStateUploadInProgress:
-                    {
-                        NSNumber* progressNumber = [loader.statisticsDict valueForKey:kMXMediaLoaderProgressValueKey];
-                        if (progressNumber.floatValue)
-                        {
-                            event.sentState = MXEventSentStateUploading;
-                            
-                            // Update the stored echo.
-                            [self updateOutgoingMessage:event.eventId withOutgoingMessage:event];
-                            
-                            [[NSNotificationCenter defaultCenter] removeObserver:uploaderObserver];
-                            uploaderObserver = nil;
-                        }
-                        break;
-                    }
-                    default:
-                        break;
-                }
+            // Do not go further if the orignal request has been cancelled
+            if (roomOperation.isCancelled)
+            {
+                [self handleNextOperationAfter:roomOperation];
+                return;
+            }
 
-            }];
+            // Copy the cached file to the actual cacheFile path
+            NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:url andType:mimeType inFolder:self.roomId];
+            NSError *error;
+            [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
 
-            [MXEncryptedAttachments encryptAttachment:uploader localUrl:fileLocalURL success:^(MXEncryptedContentFile *result) {
+            // Update the message content with the mxc:// of the media on the homeserver
+            msgContent[@"url"] = url;
+            msgContent[kMXMessageContentKeyExtensibleFileMSC1767][kMXMessageContentKeyExtensibleFileURL] = url;
 
-                // Do not go further if the orignal request has been cancelled
-                if (roomOperation.isCancelled)
-                {
-                    [self handleNextOperationAfter:roomOperation];
-                    return;
-                }
+            // Make the final request that posts the image event
+            MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
 
-                msgContent[@"url"] = nil;
-                msgContent[kMXMessageContentKeyExtensibleFileMSC1767][kMXMessageContentKeyExtensibleFileURL] = nil;
-                msgContent[@"file"] = result.JSONDictionary;
+            // Retrieve the MXRoomOperation just created for operation2
+            // And use it as the current operation
+            MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
+            [self mutateRoomOperation:roomOperation to:roomOperation2];
 
-                MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
-
-                // Retrieve the MXRoomOperation just created for operation2
-                // And use it as the current operation
-                MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
-                [self mutateRoomOperation:roomOperation to:roomOperation2];
-
-            } failure:onFailure];
-        }
-        else
-        {
-            // Launch the upload to the Matrix Content repository
-            [uploader uploadData:fileData filename:filename mimeType:mimeType success:^(NSString *url) {
-
-                // Do not go further if the orignal request has been cancelled
-                if (roomOperation.isCancelled)
-                {
-                    [self handleNextOperationAfter:roomOperation];
-                    return;
-                }
-
-                // Copy the cached file to the actual cacheFile path
-                NSString *actualCacheFilePath = [MXMediaManager cachePathForMatrixContentURI:url andType:mimeType inFolder:self.roomId];
-                NSError *error;
-                [[NSFileManager defaultManager] copyItemAtPath:cacheFilePath toPath:actualCacheFilePath error:&error];
-
-                // Update the message content with the mxc:// of the media on the homeserver
-                msgContent[@"url"] = url;
-                msgContent[kMXMessageContentKeyExtensibleFileMSC1767][kMXMessageContentKeyExtensibleFileURL] = url;
-
-                // Make the final request that posts the image event
-                MXHTTPOperation *operation2 = [self sendMessageWithContent:msgContent threadId:threadId localEcho:&event success:onSuccess failure:onFailure];
-
-                // Retrieve the MXRoomOperation just created for operation2
-                // And use it as the current operation
-                MXRoomOperation *roomOperation2 = [self roomOperationWithHTTPOperation:operation2];
-                [self mutateRoomOperation:roomOperation to:roomOperation2];
-
-            } failure:onFailure];
-        }
+        } failure:onFailure];
     }];
     
     return roomOperation.operation;
@@ -1965,13 +1550,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
                        failure:(void (^)(NSError *error))failure
 {
     return [mxSession.matrixRestClient inviteUser:userId toRoom:self.roomId success:success failure:failure];
-}
-
-- (MXHTTPOperation*)inviteUserByEmail:(NSString*)email
-                              success:(void (^)(void))success
-                              failure:(void (^)(NSError *error))failure
-{
-    return [mxSession.matrixRestClient inviteUserByEmail:email toRoom:self.roomId success:success failure:failure];
 }
 
 - (MXHTTPOperation*)kickUser:(NSString*)userId
@@ -2993,15 +2571,7 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
                     else
                     {
                         // Here the type is kMXMessageTypeImage, kMXMessageTypeAudio, kMXMessageTypeVideo or kMXMessageTypeFile
-                        if (event.content[@"file"])
-                        {
-                            // This is an encrypted attachment
-                            if (localEcho.content[@"file"] && [event.content[@"file"][@"url"] isEqualToString:localEcho.content[@"file"][@"url"]])
-                            {
-                                break;
-                            }
-                        }
-                        else if ([event.content[@"url"] isEqualToString:localEcho.content[@"url"]])
+                        if ([event.content[@"url"] isEqualToString:localEcho.content[@"url"]])
                         {
                             break;
                         }
@@ -3667,176 +3237,6 @@ NSInteger const kMXRoomInvalidInviteSenderErrorCode = 9002;
     return operation;
 }
 
-
-#pragma mark - Crypto
-
-- (MXHTTPOperation *)enableEncryptionWithAlgorithm:(NSString *)algorithm
-                                           success:(void (^)(void))success failure:(void (^)(NSError *))failure
-{
-    MXHTTPOperation *operation;
-
-    if (mxSession.crypto)
-    {
-        // Send the information to the homeserver
-        operation = [self sendStateEventOfType:kMXEventTypeStringRoomEncryption
-                                       content:@{
-                                                 @"algorithm": algorithm
-                                                 }
-                                      stateKey:nil
-                                       success:nil
-                                       failure:failure];
-
-        // Wait for the event coming back from the hs
-        __block id eventBackListener;
-        eventBackListener = [self listenToEventsOfTypes:@[kMXEventTypeStringRoomEncryption] onEvent:^(MXEvent *event, MXTimelineDirection direction, MXRoomState *roomState) {
-            
-            [self removeListener:eventBackListener];
-
-            // Dispatch to let time to MXCrypto to digest the m.room.encryption event
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (success)
-                {
-                    success();
-                }
-            });
-        }];
-    }
-    else
-    {
-        failure([NSError errorWithDomain:MXDecryptingErrorDomain
-                                    code:MXDecryptingErrorEncryptionNotEnabledCode
-                                userInfo:@{
-                                           NSLocalizedDescriptionKey: MXDecryptingErrorEncryptionNotEnabledReason
-                                           }]);
-    }
-
-    return operation;
-}
-
-/**
- Check if we need to encrypt event with a given type.
-
- @param eventType the event type
- @return YES to event.
- */
-- (BOOL)isEncryptionRequiredForEventType:(MXEventTypeString)eventType
-{
-    BOOL isEncryptionRequired = YES;
-
-    if ([eventType isEqualToString:kMXEventTypeStringReaction])
-    {
-        // Do not encrypt reaction for the moment
-        isEncryptionRequired = NO;
-    }
-
-    return isEncryptionRequired;
-}
-
-
-/**
- Make sure that summary.isEncrypted is correct.
- 
- @discussion
- There is a bug where e2e encryption can be disabled. We do not know yet the reasons. This is probably due to a bad
- room state change.
- This method ensures that the MXCryptoStore and the MXStore are aligned. If the bug happens, it should be autofixed
- by this code.
- */
-- (void)validateEncryptionStateConsistency
-{
-    id<MXCrypto> crypto = mxSession.crypto;
-    if (!crypto)
-    {
-#ifdef MX_CRYPTO
-        MXLogError(@"[MXRoom] checkEncryptionState: Crypto module is not present");
-#endif
-        return;
-    }
-    
-    BOOL isEncryptedInStore = [crypto isRoomEncrypted:self.roomId];
-    if (isEncryptedInStore && !self.summary.isEncrypted)
-    {
-        MXLogErrorDetails(@"[MXRoom] checkEncryptionState: summary.isEncrypted is wrong for room Fix it.", @{
-            @"room_id": self.roomId ?: @"unknown"
-        });
-        self.summary.isEncrypted = YES;
-        [self.summary save:YES];
-    }
-    else if (!isEncryptedInStore)
-    {
-        if (self.summary.isEncrypted)
-        {
-            MXLogError(@"[MXRoom] checkEncryptionState: Crypto and state store do not match");
-        }
-        else
-        {
-            MXLogDebug(@"[MXRoom] checkEncryptionState: Room is not encrypted");
-        }
-    }
-}
-
-/**
- Check whether the content must be encrypted before sending
- */
-- (BOOL)shouldEncryptEventOfType:(MXEventTypeString)eventTypeString
-{
-    // Ensures that state between summary and crypto store is consistent,
-    // otherwise log an error
-    [self validateEncryptionStateConsistency];
-    
-    if (!mxSession.crypto)
-    {
-#ifdef MX_CRYPTO
-        MXLogError(@"[MXRoom] shouldEncryptEventOfType: Not encrypting, crypto module not present");
-#endif
-        return NO;
-    }
-    
-    if (!self.summary.isEncrypted)
-    {
-        MXLogDebug(@"[MXRoom] shouldEncryptEventOfType: Not encrypting, room not encrypted");
-        return NO;
-    }
-    
-    if (![self isEncryptionRequiredForEventType:eventTypeString])
-    {
-        MXLogDebug(@"[MXRoom] shouldEncryptEventOfType: Not encrypting, %@ does not require encryption", eventTypeString);
-        return NO;
-    }
-    
-    return YES;
-}
-
-- (void)membersTrustLevelSummaryWithForceDownload:(BOOL)forceDownload success:(void (^)(MXUsersTrustLevelSummary *usersTrustLevelSummary))success failure:(void (^)(NSError *error))failure
-{
-    id<MXCrypto> crypto = mxSession.crypto;
-    
-    if (crypto && self.summary.isEncrypted)
-    {
-        [self members:^(MXRoomMembers *roomMembers) {
-            
-            NSArray<MXRoomMember*> *members = roomMembers.members;
-            
-            NSMutableArray<NSString*> *memberIds = [[NSMutableArray alloc] initWithCapacity:members.count];
-            
-            for (MXRoomMember *member in members)
-            {
-                [memberIds addObject:member.userId];
-            }
-            
-            [crypto trustLevelSummaryForUserIds:memberIds forceDownload:forceDownload success:success failure:failure];
-        } failure:failure];
-    }
-    else
-    {
-        NSError *error = [NSError errorWithDomain:MXDecryptingErrorDomain
-                                             code:MXDecryptingErrorEncryptionNotEnabledCode
-                                         userInfo:@{
-                                                    NSLocalizedDescriptionKey: MXDecryptingErrorEncryptionNotEnabledReason
-                                                    }];
-        failure(error);
-    }
-}
 
 #pragma mark - Utils
 

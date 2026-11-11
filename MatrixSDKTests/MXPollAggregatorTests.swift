@@ -18,7 +18,6 @@ import Foundation
 
 class MXPollAggregatorTest: XCTestCase {
     private var matrixSDKTestsData: MatrixSDKTestsData!
-    private var matrixSDKTestsE2EData: MatrixSDKTestsE2EData!
     private var pollAggregator: PollAggregator!
     private var delegate: PollAggregatorBlockWrapper!
     private var isFirstDelegateUpdate: Bool = true
@@ -26,13 +25,11 @@ class MXPollAggregatorTest: XCTestCase {
     override func setUp() {
         super.setUp()
         matrixSDKTestsData = MatrixSDKTestsData()
-        matrixSDKTestsE2EData = MatrixSDKTestsE2EData(matrixSDKTestsData: matrixSDKTestsData)
         isFirstDelegateUpdate = true
     }
     
     override func tearDown() {
         matrixSDKTestsData = nil
-        matrixSDKTestsE2EData = nil
         delegate = nil
         super.tearDown()
     }

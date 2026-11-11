@@ -207,11 +207,6 @@
                 hasRoomMembersChange = YES;
                 break;
 
-            case MXEventTypeRoomEncryption:
-                summary.isEncrypted = roomState.isEncrypted;
-                updated = YES;
-                break;
-                
             case MXEventTypeRoomTombStone:
             {
                 if ([self checkForTombStoneStateEventAndUpdateRoomSummaryIfNeeded:summary session:session roomState:roomState])

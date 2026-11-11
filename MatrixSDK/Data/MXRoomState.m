@@ -392,11 +392,6 @@
     return guestAccess;
 }
 
-- (BOOL)isEncrypted
-{
-    return stateEvents[kMXEventTypeStringRoomEncryption] != nil;
-}
-
 - (NSArray<NSString *> *)pinnedEvents
 {
     NSArray<NSString *> *pinnedEvents;
@@ -406,11 +401,6 @@
     MXJSONModelSetArray(pinnedEvents, [self contentOfEvent:event][@"pinned"]);
 
     return pinnedEvents;
-}
-
-- (NSString *)encryptionAlgorithm
-{
-    return stateEvents[kMXEventTypeStringRoomEncryption].lastObject.content[@"algorithm"];
 }
 
 - (BOOL)isObsolete

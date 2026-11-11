@@ -17,7 +17,6 @@
 #import <XCTest/XCTest.h>
 
 #import "MatrixSDKTestsData.h"
-#import "MatrixSDKTestsE2EData.h"
 
 #import "MXFileStore.h"
 #import "MXEventRelations.h"
@@ -29,7 +28,6 @@
 
 @property (nonatomic, strong) MatrixSDKTestsData *matrixSDKTestsData;
     
-@property (nonatomic, strong) MatrixSDKTestsE2EData *matrixSDKTestsE2EData;
 
 @end
 
@@ -40,13 +38,11 @@
     [super setUp];
 
     self.matrixSDKTestsData = [[MatrixSDKTestsData alloc] init];
-    self.matrixSDKTestsE2EData = [[MatrixSDKTestsE2EData alloc] initWithMatrixSDKTestsData:self.matrixSDKTestsData];
 }
 
 - (void)tearDown
 {
     self.matrixSDKTestsData = nil;
-    self.matrixSDKTestsE2EData = nil;
     
     [super tearDown];
 }

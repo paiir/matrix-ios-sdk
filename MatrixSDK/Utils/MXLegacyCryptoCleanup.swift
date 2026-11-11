@@ -26,6 +26,7 @@ public class MXLegacyCryptoCleanup: NSObject {
 
     private static let log = MXNamedLog(name: "MXLegacyCryptoCleanup")
 
+    private static let cryptoMachineStoreFolder = "MXCryptoStore"
     private static let realmCryptoStoreFolder = "MXRealmCryptoStore"
     private static let realmFileSuffixes = ["", ".lock", ".note", ".management"]
 
@@ -57,10 +58,8 @@ public class MXLegacyCryptoCleanup: NSObject {
 
     private static func legacyStoreURLs(for userId: String) -> [URL] {
         var urls = [URL]()
-        do {
-            urls.append(try MXCryptoMachineStore.storeURL(for: userId))
-        } catch {
-            log.error("Failed building crypto machine store url", context: error)
+        if let cryptoMachineFolder = cryptoMachineStoreFolderURL() {
+            urls.append(cryptoMachineFolder.appendingPathComponent(userId))
         }
 
         if let realmFolder = realmCryptoStoreFolderURL() {
@@ -71,6 +70,33 @@ public class MXLegacyCryptoCleanup: NSObject {
             }
         }
         return urls
+    }
+
+    /// Same location as the removed `MXCryptoMachineStore storeURL(for:)` parent folder.
+    private static func cryptoMachineStoreFolderURL() -> URL? {
+        let container: URL
+        if let sharedContainerURL = FileManager.default.applicationGroupContainerURL() {
+            container = sharedContainerURL
+        } else if let url = platformDirectoryURL() {
+            container = url
+        } else {
+            return nil
+        }
+        return container.appendingPathComponent(cryptoMachineStoreFolder)
+    }
+
+    private static func platformDirectoryURL() -> URL? {
+        #if os(OSX)
+        guard
+            let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            let identifier = Bundle.main.bundleIdentifier
+        else {
+            return nil
+        }
+        return applicationSupport.appendingPathComponent(identifier)
+        #else
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        #endif
     }
 
     /// Same location as the removed `MXRealmCryptoStore storeFolderURL`.

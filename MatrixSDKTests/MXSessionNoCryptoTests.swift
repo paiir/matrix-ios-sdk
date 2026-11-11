@@ -21,28 +21,19 @@ class MXSessionNoCryptoTests: XCTestCase {
 
     private let userId = "@nocrypto:domain"
     private var session: MXSession?
-    private var enableCryptoWhenStartingMXSession = false
-
-    override func setUp() {
-        super.setUp()
-        // Even when an app still asks for crypto, the session must not build it
-        enableCryptoWhenStartingMXSession = MXSDKOptions.sharedInstance().enableCryptoWhenStartingMXSession
-        MXSDKOptions.sharedInstance().enableCryptoWhenStartingMXSession = true
-    }
 
     override func tearDown() {
         session?.close()
         session = nil
-        MXSDKOptions.sharedInstance().enableCryptoWhenStartingMXSession = enableCryptoWhenStartingMXSession
-        if let url = try? MXCryptoMachineStore.storeURL(for: userId) {
+        if let url = try? MXLegacyCryptoCleanupTests.legacyCryptoMachineStoreURL(for: userId) {
             try? FileManager.default.removeItem(at: url)
         }
         super.tearDown()
     }
 
-    func testSessionCryptoStaysNilAfterStart() throws {
+    func testSessionHasNoCryptoAndDeletesLegacyStoreOnStart() throws {
         // A crypto store left by a previous app version
-        let legacyStoreURL = try MXCryptoMachineStore.storeURL(for: userId)
+        let legacyStoreURL = try MXLegacyCryptoCleanupTests.legacyCryptoMachineStoreURL(for: userId)
         try FileManager.default.createDirectory(at: legacyStoreURL, withIntermediateDirectories: true)
 
         let credentials = MXCredentials(homeServer: "https://localhost:1", userId: userId, accessToken: "token")
@@ -50,6 +41,7 @@ class MXSessionNoCryptoTests: XCTestCase {
         let restClient = MXRestClientStub(credentials: credentials)
         let session = try XCTUnwrap(MXSession(matrixRestClient: restClient))
         self.session = session
+        XCTAssertFalse(session.responds(to: NSSelectorFromString("crypto")), "MXSession must not expose a crypto module")
 
         let storeReady = expectation(description: "store ready")
         session.setStore(MXMemoryStore()) { response in
@@ -57,10 +49,8 @@ class MXSessionNoCryptoTests: XCTestCase {
             storeReady.fulfill()
         }
         wait(for: [storeReady], timeout: 10)
-        XCTAssertNil(session.crypto)
 
         session.start { _ in }
-        XCTAssertNil(session.crypto)
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacyStoreURL.path), "start must delete the legacy crypto store")
 
         let backgroundSyncService = MXBackgroundSyncService(withCredentials: credentials)

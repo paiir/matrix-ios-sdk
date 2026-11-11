@@ -21,10 +21,7 @@
 #import "MXEventContentRelatesTo.h"
 #import "MXWarnings.h"
 
-@class MXEventDecryptionResult;
-@class MXEncryptedContentFile;
 @class MXEventContentLocation;
-@class MXEventDecryptionDecoration;
 
 MX_ASSUME_MISSING_NULLABILITY_BEGIN
 
@@ -332,28 +329,25 @@ typedef enum : NSUInteger
      Default state of incoming events.
      The outgoing events switch into this state when their sending succeeds.
      */
-    MXEventSentStateSent,
+    MXEventSentStateSent = 0,
     /**
      The event is an outgoing event which is preparing by converting the data to sent, or uploading additional data.
      */
-    MXEventSentStatePreparing,
-    /**
-     The event is an outgoing event which is encrypting.
-     */
-    MXEventSentStateEncrypting,
+    MXEventSentStatePreparing = 1,
+    // 2 was the removed "encrypting" state; the raw values are persisted with outgoing messages.
     /**
      The data for the outgoing event is uploading. Once complete, the state will move to `MXEventSentStateSending`.
      */
-    MXEventSentStateUploading,
+    MXEventSentStateUploading = 3,
     /**
      The event is an outgoing event in progress.
      */
-    MXEventSentStateSending,
+    MXEventSentStateSending = 4,
     /**
      The event is an outgoing event which failed to be sent.
      See the `sentError` property to check the failure reason.
      */
-    MXEventSentStateFailed
+    MXEventSentStateFailed = 5
 
 } MXEventSentState;
 
@@ -376,15 +370,6 @@ FOUNDATION_EXPORT NSString *const kMXEventDidChangeSentStateNotification;
  The notification object is the MXEvent.
  */
 FOUNDATION_EXPORT NSString *const kMXEventDidChangeIdentifierNotification;
-
-/**
- Posted when the MXEvent has been decrypted.
- 
- The notification is sent for event that is received before the key to decrypt it.
-
- The notification object is the MXEvent.
- */
-FOUNDATION_EXPORT NSString *const kMXEventDidDecryptNotification;
 
 /**
  Notifications `userInfo` keys
@@ -422,12 +407,8 @@ extern NSString *const kMXEventIdentifierKey;
 @property (nonatomic) MXEventSentState sentState;
 
 /**
- The string event (decrypted, if necessary) type as provided by the homeserver.
+ The string event type as provided by the homeserver.
  Unlike 'eventType', this field is always filled even for custom events.
- 
- @discussion
- If the event is encrypted and the decryption failed (check 'decryptionError' property),
-  'type' will remain kMXEventTypeStringRoomEncrypted ("m.room.encrypted").
  */
 @property (nonatomic, readonly) MXEventTypeString type;
 
@@ -437,24 +418,16 @@ extern NSString *const kMXEventIdentifierKey;
 @property (nonatomic, readonly) MXEventType eventType;
 
 /**
- The event (decrypted, if necessary) content.
+ The event content.
  The keys in this dictionary depend on the event type. 
  Check http://matrix.org/docs/spec/client_server/r0.2.0.html#room-events to get a list of content keys per
  event type.
-
- @discussion
- If the event is encrypted and the decryption failed (check 'decryptionError' property),
-  'content' will remain encrypted.
  */
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *content;
 
 /**
- The string event (possibly encrypted) type as provided by the homeserver.
+ The string event type as provided by the homeserver.
  Unlike 'wireEventType', this field is always filled even for custom events.
- 
- @discussion
- Do not access this property directly unless you absolutely have to. Prefer to use the
- 'eventType' property that manages decryption.
  */
 @property (nonatomic) MXEventTypeString wireType;
 
@@ -464,11 +437,7 @@ extern NSString *const kMXEventIdentifierKey;
 @property (nonatomic) MXEventType wireEventType;
 
 /**
- The event (possibly encrypted) content.
-
- @discussion
- Do not access this property directly unless you absolutely have to. Prefer to use the
- 'content' property that manages decryption.
+ The event content as provided by the homeserver.
  */
 @property (nonatomic) NSDictionary<NSString *, id> *wireContent;
 
@@ -672,103 +641,6 @@ extern NSString *const kMXEventIdentifierKey;
  nil if the event is not in a thread.
  */
 @property (nonatomic, readonly, nullable) NSString *threadId;
-
-#pragma mark - Crypto
-
-/**
- True if this event is encrypted.
- */
-@property (nonatomic, readonly) BOOL isEncrypted;
-
-/**
- Update the clear data on this event.
-
- This is used after decrypting an event; it should not be used by applications.
- It fires kMXEventDidDecryptNotification.
-
- @param decryptionResult the decryption result, including the plaintext and some key info.
- */
-- (void)setClearData:(MXEventDecryptionResult *)decryptionResult;
-
-/**
- For encrypted events, the plaintext payload for the event.
- This is a small MXEvent instance with typically value for `type` and 'content' fields.
- */
-@property (nonatomic, readonly) MXEvent *clearEvent;
-
-/**
- The curve25519 key for the device that we think sent this event.
-
- For an Olm-encrypted event, this is inferred directly from the DH
- exchange at the start of the session: the curve25519 key is involved in
- the DH exchange, so only a device which holds the private part of that
- key can establish such a session.
-
- For a megolm-encrypted event, it is inferred from the Olm message which
- established the megolm session
- */
-@property (nonatomic, readonly) NSString *senderKey;
-
-/**
- The additional keys the sender of this encrypted event claims to possess.
- Just a wrapper for `claimedEd25519Key` (q.v.)
- */
-@property (nonatomic, readonly) NSDictionary *keysClaimed;
-
-/**
- Get the ed25519 the sender of this event claims to own.
-
- For Olm messages, this claim is encoded directly in the plaintext of the
- event itself. For megolm messages, it is implied by the m.room_key event
- which established the megolm session.
-
- Until we download the device list of the sender, it's just a claim: the
- device list gives a proof that the owner of the curve25519 key used for
- this event (and returned by `senderKey`) also owns the ed25519 key by
- signing the public curve25519 key with the ed25519 key.
-
- In general, applications should not use this method directly, but should
- instead use [MXCrypto eventDeviceInfo:].
- */
-@property (nonatomic, readonly) NSString *claimedEd25519Key;
-
-/**
- Get the curve25519 keys of the devices which were involved in telling us
- about the claimedEd25519Key and sender curve25519 key.
-
- Normally this will be empty, but in the case of a forwarded megolm
- session, the sender keys are sent to us by another device (the forwarding
- device), which we need to trust to do this. In that case, the result will
- be a list consisting of one entry.
-
- If the device that sent us the key (A) got it from another device which
- it wasn't prepared to vouch for (B), the result will be [A, B]. And so on.
-
- @return base64-encoded curve25519 keys, from oldest to newest.
- */
-@property (nonatomic, readonly) NSArray<NSString *> *forwardingCurve25519KeyChain;
-
-/**
- Extract the decryption result that allowed to decrypt the event
- */
-@property (nonatomic, strong, readonly) MXEventDecryptionResult *decryptionResult;
-
-/**
- Decoration representing the authenticity of the decrypted message
- */
-@property (nonatomic, strong, readonly) MXEventDecryptionDecoration *decryptionDecoration;
-
-/**
- If any, the error that occured during decryption.
- */
-@property (nonatomic) NSError *decryptionError;
-
-/**
- Get encrypted content files from encrypted event if present.
- 
- @return Encrypted content files.
- */
-- (NSArray<MXEncryptedContentFile*>*)getEncryptedContentFiles;
 
 @end
 

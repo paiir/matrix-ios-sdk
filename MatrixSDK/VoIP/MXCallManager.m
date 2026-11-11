@@ -1102,26 +1102,13 @@ NSTimeInterval const kMXCallDirectRoomJoinTimeout = 30;
         {
             //  no room found, create a new one
             
-            [self.mxSession canEnableE2EByDefaultInNewRoomWithUsers:userIds success:^(BOOL canEnableE2E) {
-                
-                MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters new];
-                roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
-                roomCreationParameters.preset = kMXRoomPresetTrustedPrivateChat;
-                roomCreationParameters.inviteArray = nil;   //  intentionally do not invite yet users
+            MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters new];
+            roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
+            roomCreationParameters.preset = kMXRoomPresetTrustedPrivateChat;
+            roomCreationParameters.inviteArray = nil;   //  intentionally do not invite yet users
 
-                if (canEnableE2E)
-                {
-                    roomCreationParameters.initialStateEvents = @[
-                                                                  [MXRoomCreationParameters initialStateEventForEncryptionWithAlgorithm:kMXCryptoMegolmAlgorithm
-                                                                  ]];
-                }
-
-                [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
-                    completion(room, YES);
-                } failure:^(NSError *error) {
-                    completion(nil, NO);
-                }];
-
+            [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
+                completion(room, YES);
             } failure:^(NSError *error) {
                 completion(nil, NO);
             }];
@@ -1186,25 +1173,12 @@ NSTimeInterval const kMXCallDirectRoomJoinTimeout = 30;
     else
     {
         //  we're not in a direct room with target, create it
-        [self.mxSession canEnableE2EByDefaultInNewRoomWithUsers:@[userId] success:^(BOOL canEnableE2E) {
-            
-            MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
-            roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
+        MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
+        roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
 
-            if (canEnableE2E)
-            {
-                roomCreationParameters.initialStateEvents = @[
-                                                              [MXRoomCreationParameters initialStateEventForEncryptionWithAlgorithm:kMXCryptoMegolmAlgorithm
-                                                              ]];
-            }
-
-            [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
-                //  wait for other party to join
-                return [self directCallableRoomWithUser:userId timeout:timeout completion:completion];
-            } failure:^(NSError *error) {
-                completion(nil, error);
-            }];
-
+        [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
+            //  wait for other party to join
+            return [self directCallableRoomWithUser:userId timeout:timeout completion:completion];
         } failure:^(NSError *error) {
             completion(nil, error);
         }];
@@ -1692,39 +1666,26 @@ NSString *const kMXCallManagerConferenceUserDomain  = @"matrix.org";
     else
     {
         //  we're not in a direct room with target, create it
-        [self.mxSession canEnableE2EByDefaultInNewRoomWithUsers:@[userId] success:^(BOOL canEnableE2E) {
-            
-            MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
-            roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
-            roomCreationParameters.creationContent = [MXRoomCreationParameters creationContentForVirtualRoomWithNativeRoomId:nativeRoomId];
-            
-            if (canEnableE2E)
-            {
-                roomCreationParameters.initialStateEvents = @[
-                    [MXRoomCreationParameters initialStateEventForEncryptionWithAlgorithm:kMXCryptoMegolmAlgorithm]
-                ];
-            }
+        MXRoomCreationParameters *roomCreationParameters = [MXRoomCreationParameters parametersForDirectRoomWithUser:userId];
+        roomCreationParameters.visibility = kMXRoomDirectoryVisibilityPrivate;
+        roomCreationParameters.creationContent = [MXRoomCreationParameters creationContentForVirtualRoomWithNativeRoomId:nativeRoomId];
 
-            [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
-                //  set account data on the room, if required
-                MXWeakify(self);
-                [self.mxSession.roomAccountDataUpdateDelegate updateAccountDataIfRequiredForRoom:room
-                                                                                withNativeRoomId:nativeRoomId
-                                                                                      completion:^(BOOL updated, NSError *error) {
-                    MXStrongifyAndReturnIfNil(self);
-                    if (updated)
-                    {
-                        [self directCallableRoomWithUser:userId timeout:timeout completion:completion];
-                    }
-                    else
-                    {
-                        completion(nil, error);
-                    }
-                }];
-            } failure:^(NSError *error) {
-                completion(nil, error);
+        [self.mxSession createRoomWithParameters:roomCreationParameters success:^(MXRoom *room) {
+            //  set account data on the room, if required
+            MXWeakify(self);
+            [self.mxSession.roomAccountDataUpdateDelegate updateAccountDataIfRequiredForRoom:room
+                                                                            withNativeRoomId:nativeRoomId
+                                                                                  completion:^(BOOL updated, NSError *error) {
+                MXStrongifyAndReturnIfNil(self);
+                if (updated)
+                {
+                    [self directCallableRoomWithUser:userId timeout:timeout completion:completion];
+                }
+                else
+                {
+                    completion(nil, error);
+                }
             }];
-
         } failure:^(NSError *error) {
             completion(nil, error);
         }];

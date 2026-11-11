@@ -40,12 +40,10 @@
 #import "MXEventTimeline.h"
 #import "MXEventsEnumerator.h"
 #import "MXEventContentLocation.h"
-#import "MXCryptoConstants.h"
 #import "MXSendReplyEventStringLocalizerProtocol.h"
 
 @class MXRoom;
 @class MXSession;
-@class MXUsersTrustLevelSummary;
 
 MX_ASSUME_MISSING_NULLABILITY_BEGIN
 
@@ -860,19 +858,6 @@ FOUNDATION_EXPORT NSInteger const kMXRoomInvalidInviteSenderErrorCode;
                        failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
 
 /**
- Invite a user to a room based on their email address to this room.
-
- @param email the user email.
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
-
- @return a MXHTTPOperation instance.
- */
-- (MXHTTPOperation*)inviteUserByEmail:(NSString*)email
-                              success:(void (^)(void))success
-                              failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
-
-/**
  Kick a user from this room.
 
  @param userId the user id.
@@ -1370,23 +1355,7 @@ Remove a tag applied on an event of the room
  */
 - (void)forgetReadMarker;
 
-#pragma mark - Crypto
-
-/**
- Enable encryption in this room.
- 
- You can check if a room is encrypted via its state (MXRoomState.isEncrypted)
- 
- @param algorithm the crypto algorithm to use.
-
- @param success A block object called when the operation succeeds.
- @param failure A block object called when the operation fails.
-
- @return a MXHTTPOperation instance.
-*/
-- (MXHTTPOperation*)enableEncryptionWithAlgorithm:(NSString*)algorithm
-                                          success:(void (^)(void))success
-                                          failure:(void (^)(NSError *error))failure NS_REFINED_FOR_SWIFT;
+#pragma mark - Utils
 
 /**
  Comparator to use to order array of rooms by their last message event.
@@ -1397,15 +1366,6 @@ Remove a tag applied on an event of the room
  @return a NSComparisonResult value: NSOrderedDescending if otherRoom is more recent than self.
  */
 - (NSComparisonResult)compareLastMessageEventOriginServerTs:(MXRoom *)otherRoom;
-
-/**
- Provides a summary of members trust level for an encrypted room.
-
- @param forceDownload YES to fetch data from the homeserver. NO to retrieve stored data.
- @param success A block object called when the operation succeeds. It provides a summary of members trust level for an encrypted room..
- @param failure A block object called when the operation fails.
- */
-- (void)membersTrustLevelSummaryWithForceDownload:(BOOL)forceDownload success:(void (^)(MXUsersTrustLevelSummary *usersTrustLevelSummary))success failure:(void (^)(NSError *error))failure;
 
 @end
 

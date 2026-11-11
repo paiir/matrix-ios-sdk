@@ -40,9 +40,6 @@ NSString *const MXScanManagerScanDidChangeNotificationInsertionsUserInfoKey = @"
 NSString *const MXScanManagerScanDidChangeNotificationModificationsUserInfoKey = @"modifications";
 NSString *const MXScanManagerScanDidChangeNotificationDeletionsUserInfoKey = @"deletions";
 
-NSString *const MXErrorContentScannerReasonKey                  = @"reason";
-NSString *const MXErrorContentScannerReasonValueBadDecryption   = @"MCS_BAD_DECRYPTION";
-
 static NSTimeInterval const kDefaultScanUpdateInterval = 120;
 static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
 
@@ -56,7 +53,6 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
 
 @property (nonatomic, strong) MXRestClient *restClient;
 @property (nonatomic) NSTimeInterval scanInterval;
-@property (nonatomic) NSString *serverPublicKey;
 
 @property (nonatomic, strong) dispatch_queue_t processingQueue;
 
@@ -82,7 +78,6 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
             _restClient = restClient;
             _antivirusServerURL = restClient.antivirusServer;
             _antivirusServerPathPrefix = restClient.antivirusServerPathPrefix;
-            _enableEncryptedBoby = YES;
             id<MXScanRealmProvider> scanRealmProvider = [[MXScanRealmFileProvider alloc] initWithAntivirusServerDomain:antivirusServerDomain];
             _mediaScanStore = [[MXRealmMediaScanStore alloc] initWithRealmProvider:scanRealmProvider];
             _eventScanStore = [[MXRealmEventScanStore alloc] initWithRealmProvider:scanRealmProvider];
@@ -124,22 +119,12 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
 
 - (void)scanUnencryptedMediaWithURL:(nonnull NSString*)mediaURL completion:(void (^ _Nullable)(MXMediaScan* _Nullable mediaScan, BOOL mediaScanDidSucceed))completion
 {
-    [self scanUnencryptedMediaWithURL:mediaURL orEncryptedFile:nil completion:completion];
+    [self scanMediaWithURL:mediaURL completion:completion];
 }
 
 - (void)scanUnencryptedMediaIfNeededWithURL:(nonnull NSString*)mediaURL
 {
     [self scanUnencryptedMediaWithURL:mediaURL completion:nil];
-}
-
-- (void)scanEncryptedMediaWithEncryptedFile:(nonnull MXEncryptedContentFile*)encryptedContentFile completion:(void (^ _Nullable)(MXMediaScan* _Nullable mediaScan, BOOL mediaScanDidSucceed))completion
-{
-    [self scanUnencryptedMediaWithURL:nil orEncryptedFile:encryptedContentFile completion:completion];
-}
-
-- (void)scanEncryptedMediaIfNeededWithEncryptedFile:(nonnull MXEncryptedContentFile*)encryptedContentFile
-{
-    [self scanEncryptedMediaWithEncryptedFile:encryptedContentFile completion:nil];
 }
 
 #pragma mark Event
@@ -265,33 +250,15 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
                 
                 dispatch_group_t mediaScansGroup = dispatch_group_create();
                 
-                if (event.isEncrypted)
+                for (NSString *mediaURL in mediaURLs)
                 {
-                    NSArray<MXEncryptedContentFile*> *encryptedContentFiles = [event getEncryptedContentFiles];
+                    dispatch_group_enter(mediaScansGroup);
                     
-                    for (MXEncryptedContentFile *encryptedContentFile in encryptedContentFiles)
-                    {
-                        dispatch_group_enter(mediaScansGroup);
+                    [self scanUnencryptedMediaWithURL:mediaURL completion:^(MXMediaScan * _Nullable mediaScan, BOOL mediaScanDidSucceed) {
+                        success = success && mediaScanDidSucceed;
                         
-                        [self scanEncryptedMediaWithEncryptedFile:encryptedContentFile completion:^(MXMediaScan * _Nullable mediaScan, BOOL mediaScanDidSucceed) {
-                            success = success && mediaScanDidSucceed;
-                            
-                            dispatch_group_leave(mediaScansGroup);
-                        }];
-                    }
-                }
-                else
-                {
-                    for (NSString *mediaURL in mediaURLs)
-                    {
-                        dispatch_group_enter(mediaScansGroup);
-                        
-                        [self scanUnencryptedMediaWithURL:mediaURL completion:^(MXMediaScan * _Nullable mediaScan, BOOL mediaScanDidSucceed) {
-                            success = success && mediaScanDidSucceed;
-                            
-                            dispatch_group_leave(mediaScansGroup);
-                        }];
-                    }
+                        dispatch_group_leave(mediaScansGroup);
+                    }];
                 }
                 
                 dispatch_group_notify(mediaScansGroup, self.processingQueue, ^{
@@ -325,98 +292,14 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
     [self scanEvent:event completion:nil];
 }
 
-#pragma mark Encrypted body
-
-- (void)encryptRequestBody:(nonnull NSDictionary *)requestBody completion:(void (^ _Nonnull)(MXContentScanEncryptedBody* _Nullable encryptedBody))completion
-{
-    [self getAntivirusServerPublicKey:^(NSString * _Nullable publicKey) {
-        if (publicKey.length)
-        {
-            
-            NSString *message = [MXTools serialiseJSONObject:requestBody];
-            PKMessageWrapper *pkMessage = [PKMessageWrapper encryptMessage:message usingKey:publicKey];
-            if (pkMessage)
-            {
-                completion([MXContentScanEncryptedBody modelFromPKMessage:pkMessage]);
-            }
-            else
-            {
-                completion(nil);
-            }
-        }
-        else
-        {
-            MXLogDebug(@"[MXScanManager] encrypt body failed, a server public key is required");
-            completion(nil);
-        }
-    }];
-}
-
-#pragma mark Server key
-
-- (void)getAntivirusServerPublicKey:(void (^ _Nonnull)(NSString* _Nullable publicKey))completion
-{
-    // Check whether the key has been already retrieved.
-    if (_serverPublicKey)
-    {
-        completion(_serverPublicKey);
-    }
-    else
-    {
-        MXWeakify(self);
-        [self.restClient getAntivirusServerPublicKey:^(NSString *publicKey) {
-            
-            MXStrongifyAndReturnIfNil(self);
-            self.serverPublicKey = publicKey;
-            completion(publicKey);
-            
-        } failure:^(NSError *error) {
-            
-            MXLogDebug(@"[MXScanManager] get server key failed");
-            completion(nil);
-            
-        }];
-    }
-}
-
-- (void)checkAntivirusServerPublicKeyOnError:(nullable NSError *)error
-{
-    if ([error.userInfo[MXHTTPClientErrorResponseDataKey] isKindOfClass:NSDictionary.class])
-    {
-        NSDictionary *response = error.userInfo[MXHTTPClientErrorResponseDataKey];
-        if ([response[MXErrorContentScannerReasonKey] isEqualToString:MXErrorContentScannerReasonValueBadDecryption])
-        {
-            [self resetAntivirusServerPublicKey];
-        }
-    }
-}
-
-- (void)resetAntivirusServerPublicKey
-{
-    MXLogDebug(@"[MXScanManager] reset server public key");
-    _serverPublicKey = nil;
-}
-
 #pragma mark - Private
 
 #pragma mark Media
 
-- (void)scanUnencryptedMediaWithURL:(nullable NSString*)unencryptedMediaURL
-                    orEncryptedFile:(nullable MXEncryptedContentFile*)encryptedContentFile
-                         completion:(void (^ _Nullable)(MXMediaScan* _Nullable mediaScan, BOOL mediaScanDidSucceed))completion
+- (void)scanMediaWithURL:(nonnull NSString*)mediaURL
+              completion:(void (^ _Nullable)(MXMediaScan* _Nullable mediaScan, BOOL mediaScanDidSucceed))completion
 {
     [self dispatchProcessing:^{
-        
-        NSString *mediaURL;
-        
-        if (encryptedContentFile)
-        {
-            mediaURL = encryptedContentFile.url;
-        }
-        else
-        {
-            mediaURL = unencryptedMediaURL;
-        }
         
         MXMediaScan *mediaScan = [self.mediaScanStore findWithURL:mediaURL];
         
@@ -510,9 +393,6 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
             void (^mediaScanFailure)(NSError *error) = ^void(NSError *error) {
                 MXStrongifyAndReturnIfNil(self);
                 
-                // Check whether the public key must be updated
-                [self checkAntivirusServerPublicKeyOnError:error];
-                
                 [self.mediaScanStore updateAntivirusScanStatus:MXAntivirusScanStatusUnknown antivirusScanInfo:nil antivirusScanDate:[NSDate date] forURL:mediaURL];
                 
                 if (completion)
@@ -524,31 +404,7 @@ static const char * const kProcessingQueueName = "org.MatrixSDK.MXScanManager";
                 }
             };
             
-            if (encryptedContentFile)
-            {
-                if (self.isEncryptedBobyEnabled)
-                {
-                    [self encryptRequestBody:@{@"file": encryptedContentFile.JSONDictionary} completion:^(MXContentScanEncryptedBody * _Nullable encryptedBody) {
-                        if (encryptedBody)
-                        {
-                            [self.restClient scanEncryptedContentWithSecureExchange:encryptedBody success:mediaScanSuccess failure:mediaScanFailure];
-                        }
-                        else
-                        {
-                            MXLogDebug(@"[MXScanManager] scan encrypted content failed, body encryption failed");
-                            mediaScanFailure(nil);
-                        }
-                    }];
-                }
-                else
-                {
-                    [self.restClient scanEncryptedContent:encryptedContentFile success:mediaScanSuccess failure:mediaScanFailure];
-                }
-            }
-            else
-            {
-                [self.restClient scanUnencryptedContent:mediaURL success:mediaScanSuccess failure:mediaScanFailure];
-            }
+            [self.restClient scanUnencryptedContent:mediaURL success:mediaScanSuccess failure:mediaScanFailure];
         }
         else
         {

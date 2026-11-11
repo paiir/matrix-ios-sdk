@@ -48,7 +48,6 @@ public class MXRoomSummaryMO: NSManagedObject {
     @NSManaged public var s_membershipTransitionStateInt: Int16
     @NSManaged public var s_isConferenceUserRoom: Bool
     @NSManaged public var s_others: Data?
-    @NSManaged public var s_isEncrypted: Bool
     @NSManaged public var s_localUnreadEventCount: Int16
     @NSManaged public var s_notificationCount: Int16
     @NSManaged public var s_highlightCount: Int16
@@ -63,7 +62,6 @@ public class MXRoomSummaryMO: NSManagedObject {
     @NSManaged public var s_sentStatusInt: Int16
     @NSManaged public var s_parentSpaceIds: String?
     @NSManaged public var s_membersCount: MXRoomMembersCountMO?
-    @NSManaged public var s_trust: MXUsersTrustLevelSummaryMO?
     @NSManaged public var s_lastMessage: MXRoomLastMessageMO?
     @NSManaged public var s_userIdsSharingLiveBeacon: String?
     
@@ -97,7 +95,6 @@ public class MXRoomSummaryMO: NSManagedObject {
         } else {
             s_others = nil
         }
-        s_isEncrypted = summary.isEncrypted
         s_localUnreadEventCount = Int16(min(summary.localUnreadEventCount, UInt(Int16.max)))
         s_notificationCount = Int16(min(summary.notificationCount, UInt(Int16.max)))
         s_highlightCount = Int16(min(summary.highlightCount, UInt(Int16.max)))
@@ -120,22 +117,6 @@ public class MXRoomSummaryMO: NSManagedObject {
             MXLog.error("[MXRoomSummaryMO] update: couldn't obtain permanent id for membersCount", context: error)
         }
         s_membersCount = membersCountModel
-        
-        if let trust = summary.trust {
-            let trustModel = s_trust ?? MXUsersTrustLevelSummaryMO(context: moc)
-            trustModel.update(withUsersTrustLevelSummary: trust)
-            do {
-                try moc.obtainPermanentIDs(for: [trustModel])
-            } catch {
-                MXLog.error("[MXRoomSummaryMO] update: couldn't obtain permanent id for trust", context: error)
-            }
-            s_trust = trustModel
-        } else {
-            if let old = s_trust {
-                moc.delete(old)
-            }
-            s_trust = nil
-        }
         
         if let lastMessage = summary.lastMessage {
             let lastMessageModel = s_lastMessage ?? MXRoomLastMessageMO(context: moc)
@@ -244,10 +225,6 @@ extension MXRoomSummaryMO: MXRoomSummaryProtocol {
         return nil
     }
     
-    public var isEncrypted: Bool {
-        return s_isEncrypted
-    }
-    
     public var localUnreadEventCount: UInt {
         return UInt(s_localUnreadEventCount)
     }
@@ -312,13 +289,6 @@ extension MXRoomSummaryMO: MXRoomSummaryProtocol {
             return Set<String>(array)
         }
         return []
-    }
-    
-    public var trust: MXUsersTrustLevelSummary? {
-        if let s_trust = s_trust {
-            return MXUsersTrustLevelSummary(managedObject: s_trust)
-        }
-        return nil
     }
     
     public var userIdsSharingLiveBeacon: Set<String> {

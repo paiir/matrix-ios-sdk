@@ -149,50 +149,6 @@
     }];
 }
 
-// Create an e2e encrypted room and post a message to it
-- (void)testE2ERoomAndMessages
-{
-    [MXSDKOptions sharedInstance].enableCryptoWhenStartingMXSession = YES;
-
-    [matrixSDKTestsData doHttpsMXSessionTestWithBob:self readyToTest:^(MXSession *mxSession, XCTestExpectation *expectation) {
-
-        [MXSDKOptions sharedInstance].enableCryptoWhenStartingMXSession = NO;
-
-        [mxSession createRoom:@"A room" visibility:0 roomAlias:nil topic:nil success:^(MXRoom *room) {
-
-            XCTAssertNotNil(room);
-
-            [room enableEncryptionWithAlgorithm:kMXCryptoMegolmAlgorithm success:^{
-
-                [room liveTimeline:^(id<MXEventTimeline> liveTimeline) {
-
-                    [liveTimeline listenToEventsOfTypes:@[kMXEventTypeStringRoomMessage] onEvent:^(MXEvent *event, MXTimelineDirection direction, MXRoomState *roomState) {
-
-                        XCTAssertEqual(direction, MXTimelineDirectionForwards);
-                        XCTAssert(event.clearEvent);
-                        XCTAssert([event.clearEvent.description containsString:@"Hello"]);
-
-                        [expectation fulfill];
-                    }];
-                }];
-
-                [room sendTextMessage:@"Hello" threadId:nil success:nil failure:^(NSError *error) {
-                    XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                    [expectation fulfill];
-                }];
-
-            } failure:^(NSError *error) {
-                XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-                [expectation fulfill];
-            }];
-
-        } failure:^(NSError *error) {
-            XCTFail(@"Cannot set up intial test conditions - error: %@", error);
-            [expectation fulfill];
-        }];
-    }];
-}
-
 #if TARGET_OS_IPHONE
 // Create a room and upload an image
 - (void)testRoomAndMedia

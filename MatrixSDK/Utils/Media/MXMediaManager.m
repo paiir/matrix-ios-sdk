@@ -23,8 +23,6 @@
 #import "MXMediaManager.h"
 #import "MXScanManager.h"
 
-#import "MXEncryptedContentFile.h"
-#import "MXContentScanEncryptedBody.h"
 
 #import "MXSDKOptions.h"
 
@@ -612,126 +610,26 @@ static MXLRUCache* imagesCacheLruCache = nil;
         }
         [downloadTable setValue:mediaLoader forKey:downloadId];
         
-        if (data && scanManager.isEncryptedBobyEnabled)
-        {
-            [scanManager encryptRequestBody:data completion:^(MXContentScanEncryptedBody * _Nullable encryptedBody) {
-                if (encryptedBody)
-                {
-                    // Launch the download
-                    [mediaLoader downloadMediaFromURL:mediaURL
-                                             withData:@{@"encrypted_body": encryptedBody.JSONDictionary}
-                                           identifier:downloadId
-                                    andSaveAtFilePath:filePath
-                                              success:^(NSString *outputFilePath) {
-                                                  
-                                                  [downloadTable removeObjectForKey:downloadId];
-                                                  if (success) success(outputFilePath);
-                                                  
-                                              }
-                                              failure:^(NSError *error) {
-                                                  
-                                                  // Check whether the public key must be updated
-                                                  [scanManager checkAntivirusServerPublicKeyOnError:error];
-                                                  
-                                                  if (failure) failure(error);
-                                                  [downloadTable removeObjectForKey:downloadId];
-                                                  
-                                              }];
-                }
-                else
-                {
-                    MXLogDebug(@"[MXMediaManager] download encrypted content failed");
-                    if (failure) failure(nil);
-                    [mediaLoader cancel];
-                    [downloadTable removeObjectForKey:downloadId];
-                }
-            }];
-        }
-        else
-        {
-            // Launch the download without encrypted the request body (if any).
-            [mediaLoader downloadMediaFromURL:mediaURL
-                                     withData:data
-                                   identifier:downloadId
-                            andSaveAtFilePath:filePath
-                                      success:^(NSString *outputFilePath) {
-                                          
-                                          [downloadTable removeObjectForKey:downloadId];
-                                          if (success) success(outputFilePath);
-                                          
-                                      }
-                                      failure:^(NSError *error) {
-                                          
-                                          if (failure) failure(error);
-                                          [downloadTable removeObjectForKey:downloadId];
-                                          
-                                      }];
-        }
+        // Launch the download
+        [mediaLoader downloadMediaFromURL:mediaURL
+                                 withData:data
+                               identifier:downloadId
+                        andSaveAtFilePath:filePath
+                                  success:^(NSString *outputFilePath) {
+                                      
+                                      [downloadTable removeObjectForKey:downloadId];
+                                      if (success) success(outputFilePath);
+                                      
+                                  }
+                                  failure:^(NSError *error) {
+                                      
+                                      if (failure) failure(error);
+                                      [downloadTable removeObjectForKey:downloadId];
+                                      
+                                  }];
     }
     
     return mediaLoader;
-}
-
-- (MXMediaLoader*)downloadEncryptedMediaFromMatrixContentFile:(MXEncryptedContentFile *)encryptedContentFile
-                                                     mimeType:(NSString *)mimeType
-                                                     inFolder:(NSString *)folder
-                                                      success:(void (^)(NSString *outputFilePath))success
-                                                      failure:(void (^)(NSError *error))failure
-{
-    // Check the provided mxc URI by resolving it into a download URL.
-    NSString *mxContentURI = encryptedContentFile.url;
-    NSString *downloadMediaURL;
-    NSDictionary *dataToPost;
-    
-    // Check whether an antivirus server is present.
-    if (_scanManager && [mxContentURI hasPrefix:kMXContentUriScheme])
-    {
-        // In this case, the same URL is used to download all the encrypted content.
-        // The encrypted content file is sent in the request body.
-        downloadMediaURL = [NSString stringWithFormat:@"%@/%@/download_encrypted", _scanManager.antivirusServerURL, _scanManager.antivirusServerPathPrefix];
-        dataToPost = @{@"file": encryptedContentFile.JSONDictionary};
-    }
-    else
-    {
-        downloadMediaURL = [self urlOfContent:mxContentURI];
-    }
-    
-    if (!downloadMediaURL)
-    {
-        MXLogDebug(@"[MXMediaManager] downloadEncryptedMediaFromMatrixContentFile: invalid media content URI");
-        if (failure) failure(nil);
-        return nil;
-    }
-    
-    // Build the outpout file path from mxContentURI, and other inputs.
-    NSString *filePath = [MXMediaManager cachePathForMatrixContentURI:mxContentURI
-                                                              andType:mimeType
-                                                             inFolder:folder];
-    
-    // Build the download id from mxContentURI.
-    NSString *downloadId = [MXMediaManager downloadIdForMatrixContentURI:mxContentURI
-                                                                inFolder:folder];
-    
-    // Create a media loader to download data
-    return [MXMediaManager downloadMedia:downloadMediaURL
-                                withData:dataToPost
-                           andIdentifier:downloadId
-                          saveAtFilePath:filePath
-                             accessToken: _restClient.credentials.accessToken
-                             scanManager:_scanManager
-                                 success:success
-                                 failure:failure];
-}
-
-- (MXMediaLoader*)downloadEncryptedMediaFromMatrixContentFile:(MXEncryptedContentFile *)encryptedContentFile
-                                                     mimeType:(NSString *)mimeType
-                                                     inFolder:(NSString *)folder
-{
-    return [self downloadEncryptedMediaFromMatrixContentFile:encryptedContentFile
-                                                    mimeType:mimeType
-                                                    inFolder:folder
-                                                     success:nil
-                                                     failure:nil];
 }
 
 + (MXMediaLoader*)existingDownloaderWithIdentifier:(NSString *)downloadId
