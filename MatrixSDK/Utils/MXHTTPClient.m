@@ -229,7 +229,7 @@ static NSUInteger requestCount = 0;
     
     // Before each authenticated request verify access token is valid.
     MXWeakify(self);
-    self.tokenProviderHandler(nil, ^(NSString *accessToken) {
+    self.tokenProviderHandler(nil, nil, ^(NSString *accessToken) {
         MXStrongifyAndReturnIfNil(self);
         
         MXWeakify(self);
@@ -252,7 +252,7 @@ static NSUInteger requestCount = 0;
                     mxHTTPOperation.operation = nil;
                     // If was an invalid token response verify we can get a new one and retry the original request with new token.
                     MXWeakify(self);
-                    self.tokenProviderHandler(error, ^(NSString *retryAccessToken) {
+                    self.tokenProviderHandler(error, accessToken, ^(NSString *retryAccessToken) {
                         if (!weakself) {
                             failure(error);
                         }

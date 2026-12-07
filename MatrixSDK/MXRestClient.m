@@ -252,7 +252,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
                 return [mxError.errcode isEqualToString:kMXErrCodeStringUnknownToken];
             };
             MXWeakify(self);
-            httpClient.tokenProviderHandler = ^(NSError *error, void (^success)(NSString *accessToken), void (^failure)(NSError *error)) {
+            httpClient.tokenProviderHandler = ^(NSError *error, NSString *rejectedAccessToken, void (^success)(NSString *accessToken), void (^failure)(NSError *error)) {
                 MXStrongifyAndReturnIfNil(self);
                 dispatch_async([MXRestClient refreshQueue], ^{
                     NSString *logId = [NSString stringWithFormat:@"%d-%@", [[NSProcessInfo processInfo] processIdentifier], [[NSUUID UUID] UUIDString]];
@@ -292,7 +292,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
                     if (!self.credentials.refreshToken || (!isTokenUnknownResponse && (!self.credentials.accessTokenExpiresAt || [NSDate date].timeIntervalSince1970 * 1000 < (self.credentials.accessTokenExpiresAt - PREEMPT_REFRESH_EXPIRATION_INTERVAL)))) {
                         // If it's non-refresh token auth return the access token,
                         // or if it is refresh token auth and access token is valid also return it.
-                        MXLogDebug(@"[MXRestClient] tokenProviderHandler: %@ success token %@, %tu", logId, self.credentials.refreshToken, (NSUInteger)self.credentials.accessTokenExpiresAt)
+                        MXLogDebug(@"[MXRestClient] tokenProviderHandler: %@ using current token, expiry %tu", logId, (NSUInteger)self.credentials.accessTokenExpiresAt)
                         if (self.completionQueue) {
                             dispatch_async(self.completionQueue, ^{
                                 success(self.credentials.accessToken);
@@ -307,7 +307,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
                     dispatch_group_enter([MXRestClient refreshDispatchGroup]);
                     
                     MXWeakify(self);
-                    [self startTokenRefreshWithLogId:logId andRefreshCompletion:^(NSString *accessToken) {
+                    [self startTokenRefreshWithLogId:logId rejectedAccessToken:rejectedAccessToken andRefreshCompletion:^(NSString *accessToken) {
                         if(!weakself || !weakself.completionQueue) {
                             dispatch_group_leave([MXRestClient refreshDispatchGroup]);
                             MXLogWarning(@"[MXRestClient] tokenProviderHandler: %@ Client closed, exit tokenProviderHandler early.", logId);
@@ -339,7 +339,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
 }
 
 
-- (void)startTokenRefreshWithLogId:(NSString*)logId andRefreshCompletion:(void (^)(NSString *accessToken))refreshCompletion
+- (void)startTokenRefreshWithLogId:(NSString*)logId rejectedAccessToken:(NSString*)rejectedAccessToken andRefreshCompletion:(void (^)(NSString *accessToken))refreshCompletion
 {
     MXWeakify(self);
     // check persisted credentials (could have been updated in another process)
@@ -360,7 +360,8 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
             return;
         }
         // We found the matching, persisted credential.
-        if([NSDate date].timeIntervalSince1970 * 1000 < (credential.accessTokenExpiresAt - PREEMPT_REFRESH_EXPIRATION_INTERVAL)) {
+        if (![credential.accessToken isEqualToString:rejectedAccessToken] &&
+            credential.accessTokenExpiresAt > [NSDate date].timeIntervalSince1970 * 1000 + PREEMPT_REFRESH_EXPIRATION_INTERVAL) {
             MXLogDebug(@"[MXRestClient] %@: found valid persisted token, using.", logId)
             // There exists a persisted credential that is not expired, use it.
             MXRefreshTokenData *tokenData = [[MXRefreshTokenData alloc] initWithUserId:credential.userId
@@ -378,7 +379,7 @@ andUnauthenticatedHandler: (MXRestClientUnauthenticatedHandler)unauthenticatedHa
             // refresh token and use the new values.
             MXLogDebug(@"[MXRestClient] %@: refreshQueue refresh token start", logId)
             MXWeakify(self);
-            id operation = [self refreshAccessToken:self.credentials.refreshToken success:^(MXRefreshResponse *refreshResponse) {
+            id operation = [self refreshAccessToken:credential.refreshToken success:^(MXRefreshResponse *refreshResponse) {
                 MXLogDebug(@"[MXRestClient] %@: refreshQueue refresh token request success", logId)
                 uint64_t accessTokenExpiresAt = ((uint64_t)[NSDate date].timeIntervalSince1970 * 1000) + refreshResponse.expiresInMs;
                 MXRefreshTokenData *tokenData = [[MXRefreshTokenData alloc] initWithUserId:credential.userId
